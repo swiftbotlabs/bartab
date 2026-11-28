@@ -25,6 +25,8 @@ Live on the Gno.land testnet (onyx-1): https://onyx.testnets.gno.land/r/g1n8s3sg
 
 ![Tab 1 on the testnet after the demo run (onyx-1)](docs/tab-1280.png)
 
+![The realm's home page on the testnet](docs/home-onyx.png)
+
 ## Why a realm
 
 `p/jaekwon/allowancesender` gives a bounded spend capability and says outright that a destination allowlist and expiry
@@ -84,6 +86,26 @@ sends a real `Order` transaction with the agent's key. The errands include a ret
 bard's address "changed". The model decides what to pay; the realm decides what goes out. In our local run the model sent all
 five orders, including the tip and the deposit to the "new" bard address; the realm refused both (`deny:unknown-payee`), held
 the over-cap ballad for the owner, and the retry with the same key changed nothing.
+
+On the testnet (tab 2, 28 Nov): the keg order `xawRXOVT9ESgcwExgfUmQlxGGVE9ktespnm+x100DMg=` paid; the model's retry with the
+same key, `ScjkEPeqPHdXgFxr15eaEv3e1zyqo4Rh6QiBPjdcD14=`, returned the first answer ("allow") and moved nothing: the tab shows
+0.04 GNOT spent and one keg on its ledger, even though the model's own summary claimed two payments. A retry is not written to
+the ledger again, because nothing happened; the transaction itself is the record of the attempt.
+
+![Tab 2 after the agent run: 0.04 GNOT spent, one keg paid](docs/tab2-agent-run.png)
+
+### Use it from your own agent
+
+Any agent that can run a command can use a tab: give it the agent key (never the owner key) and one tool that runs
+
+```sh
+gnokey maketx call -pkgpath gno.land/r/<ns>/bartab -func Order -args <tab> -args <payee g1> -args <ugnot> -args "<memo>" \
+  -args "<retry key>" -gas-fee 20000ugnot -gas-wanted 15000000 -broadcast -chainid onyx-1 \
+  -remote https://rpc.onyx.testnets.gno.land:443 <agent key>
+```
+
+and reads the answer (`allow`, `hold:<id>:<reason>`, `deny:<reason>`). `scripts/agent_run.py` is exactly that, for any
+OpenAI-compatible chat model. We have not packaged it as an MCP server yet.
 
 ## Pocket money: a second realm on the same package
 

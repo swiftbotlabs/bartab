@@ -3,6 +3,12 @@
 Bar Tab holds other people's coins and takes orders from a key the owner does not fully trust (an AI agent, a bot, a
 session key). These are the rules the realm follows and the tests that pin them.
 
+**In short.** Coins leave only through one function, which creates its banker locally and never keeps it. Every order passes
+`spendpolicy.Check`, where every hard limit (frozen, expired, unknown payee, not enough balance, overflow) comes before any soft
+one (caps, a new payee's hold), and an owner approval lifts only soft ones. Only the tab's agent may order and only its owner may
+manage it. Retries with the same key never pay twice. Refusals are recorded on-chain like payments. 18 unit tests, 4 property tests
+(16,000 random orders), 9 filetests and a mutation run (20 of 20 broken rules caught) pin these rules.
+
 ## 1. The banker never leaves the paying function
 
 The Gno standard library says it plainly (`chain/banker`):
