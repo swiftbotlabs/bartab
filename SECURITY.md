@@ -51,9 +51,9 @@ change (per-payment cap never above the daily cap, no negative values, unique pa
 
 ## Tests
 
-`gno test ./p/spendpolicy` (18 tests, every branch and boundary) and `gno test ./r/bartab` (7 filetests: the whole story,
-plus each access rule). Each rule was also checked by breaking it on purpose: removing the frozen check, the balance
-check, the payee-hold boundary, the agent check, idempotency or the approval re-check makes a test fail.
+`gno test ./p/spendpolicy` (18 unit tests, every branch and boundary, plus 4 property tests over 4,000 random orders each) and
+`gno test ./r/bartab` (9 filetests: the whole story, who may call what, freeze cancels holds, tabs are isolated).
+`python3 scripts/mutate.py` breaks 20 of these rules one at a time; each one makes a test fail ([docs/MUTATION.md](docs/MUTATION.md)).
 
 ## Not covered
 
