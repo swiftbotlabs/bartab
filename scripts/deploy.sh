@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Deploy spendpolicy + bartab under a namespace you control (your g1 address, or a name registered to it).
+# Deploy spendpolicy + bartab (and pocket) under a namespace you control (your g1 address, or a name registered to it).
 #   NS=g1... KEY=bartab-owner ./deploy.sh            (testnet onyx-1 by default)
+#   PKGS="r/pocket" ... to deploy only some packages (spendpolicy must already be live under NS)
 #   REMOTE=... CHAINID=... to target another chain; GNOHOME=<keybase dir>; PASS=<password file> (dev keys only). DRY=1 only builds + tests the renamed copy.
 set -euo pipefail
 : "${NS:?namespace (your g1 address)}" "${KEY:?gnokey key name}"
@@ -8,13 +9,13 @@ REMOTE=${REMOTE:-https://rpc.onyx.testnets.gno.land:443}; CHAINID=${CHAINID:-ony
 GNO=${GNO:-gno}; GNOKEY=${GNOKEY:-gnokey}
 SRC=$(cd "$(dirname "$0")/.." && pwd); OUT=$(mktemp -d)/bartab
 mkdir -p "$OUT"; cp -r "$SRC/p" "$SRC/r" "$SRC/gnowork.toml" "$OUT/"
-grep -rl 'barkeep' "$OUT" | xargs sed -i "s#gno.land/p/barkeep/#gno.land/p/$NS/#g; s#gno.land/r/barkeep/#gno.land/r/$NS/#g"
+grep -rl 'barkeep' "$OUT" | xargs sed -i "s#gno.land/p/barkeep/#gno.land/p/$NS/#g; s#gno.land/r/barkeep/#gno.land/r/$NS/#g; s#p/barkeep/#p/$NS/#g"
 if grep -rn 'barkeep/' "$OUT" --include=*.gno --include=*.toml; then echo "namespace left behind"; exit 1; fi
-(cd "$OUT/p/spendpolicy" && "$GNO" test .) && (cd "$OUT/r/bartab" && "$GNO" test .)
+(cd "$OUT/p/spendpolicy" && "$GNO" test .) && (cd "$OUT/r/bartab" && "$GNO" test .) && (cd "$OUT/r/pocket" && "$GNO" test .)
 echo "renamed copy tested: $OUT"
 [ -n "${DRY:-}" ] && exit 0
 HOMEARG=(); [ -n "${GNOHOME:-}" ] && HOMEARG=(-home "$GNOHOME")
-for pkg in p/spendpolicy r/bartab; do
+for pkg in ${PKGS:-p/spendpolicy r/bartab r/pocket}; do
   kind=${pkg%%/*}; name=${pkg#*/}
   "$GNOKEY" maketx addpkg "${HOMEARG[@]}" -pkgpath "gno.land/$kind/$NS/$name" -pkgdir "$OUT/$pkg" \
     -gas-fee 100000ugnot -gas-wanted 80000000 -max-deposit 10000000ugnot \

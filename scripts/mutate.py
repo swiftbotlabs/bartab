@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Mutation testing for Bar Tab: break one rule at a time in a scratch copy, run the tests, and record whether a test caught it.
+A mutant that SURVIVES means a rule no test pins. Writes docs/MUTATION.md.
+  GNO=/path/to/gno GNOROOT=/path/to/gnoroot python3 scripts/mutate.py"""
+import os, shutil, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GNO = os.environ.get("GNO", "gno")
+SP, RT = "p/spendpolicy/spendpolicy.gno", "r/bartab/bartab.gno"
+MUTANTS = [  # (id, rule, file, original, mutated)
+    ("M01", "a frozen tab refuses everything", SP, "if s.Frozen {", "if false && s.Frozen {"),
+    ("M02", "the tab expires at ExpiresAt (boundary)", SP, "r.Now >= p.ExpiresAt", "r.Now > p.ExpiresAt"),
+    ("M03", "a session key's expiry is enforced", SP, "if r.SessionExpiresAt > 0 && r.Now >= r.SessionExpiresAt {", "if false {"),
+    ("M04", "zero or negative amounts are refused", SP, "if r.Amount <= 0 {", "if r.Amount < 0 {"),
+    ("M05", "only allowlisted payees can be paid", SP, "if !ok {\n\t\treturn Decision{Deny, ReasonUnknownPayee}", "if false {\n\t\treturn Decision{Deny, ReasonUnknownPayee}"),
+    ("M06", "never pay more than the balance (boundary)", SP, "if r.Amount > s.Balance {", "if r.Amount > s.Balance+1 {"),
+    ("M07", "daily totals can't overflow", SP, "if !ok || spent < 0 {", "if false {"),
+    ("M08", "an approval never lifts a hard limit", SP, "\tif s.Frozen {", "\tif r.OwnerApproved {\n\t\treturn Decision{Allow, \"\"}\n\t}\n\tif s.Frozen {"),
+    ("M09", "a new payee waits out its hold (boundary)", SP, "if r.Now < payee.UsableAt {", "if r.Now < payee.UsableAt-1 {"),
+    ("M10", "per-payment cap (boundary)", SP, "if r.Amount > p.PerPayment {", "if r.Amount > p.PerPayment+1 {"),
+    ("M11", "daily cap (boundary)", SP, "if after > p.DailyCap {", "if after > p.DailyCap+1 {"),
+    ("M12", "the daily total resets on a new UTC day", SP, "\ts.SpentDay = DayOf(now)\n", "\n"),
+    ("M13", "Record refuses a payment larger than the balance", SP, "if amount <= 0 || amount > s.Balance {", "if amount <= 0 {"),
+    ("M14", "a policy can't have a per-payment cap above the daily cap", SP, "if p.PerPayment > p.DailyCap {", "if false {"),
+    ("M15", "only the tab's agent can order", RT, "if caller != t.Agent {", "if false {"),
+    ("M16", "only the tab's owner can manage it", RT, "if cur.Previous().Address() != t.Owner {", "if false {"),
+    ("M17", "a retry with the same key never pays twice", RT, "if prev, ok := t.Idem[idemKey]; ok {", "if prev, ok := t.Idem[idemKey]; ok && false {"),
+    ("M18", "approving an old hold re-checks it against the tab as it is now", RT,
+     "d := sp.Check(t.Policy, t.State, sp.Request{To: h.To, Amount: h.Amount, Now: now(), OwnerApproved: true})",
+     "d := sp.Decision{Kind: sp.Allow}"),
+    ("M19", "freeze cancels every pending hold", RT, "\t\t\th.Status = \"cancelled\"\n\t\t\tn++", "\t\t\tn++"),
+    ("M20", "an approval pays only a pending hold (no double approve)", RT, "\t\tpanic(\"hold is \" + h.Status)", "\t\t_ = h.Status"),
+]
+
+def run_tests(d):
+    """'pass', 'fail' (a test failed: the mutant is killed) or 'broken' (the mutant didn't build: it proves nothing)."""
+    p = subprocess.run([GNO, "test", "-v", "./p/...", "./r/..."], cwd=d, capture_output=True, text=True, timeout=600)
+    out = p.stdout + p.stderr
+    if p.returncode == 0: return "pass"
+    return "fail" if ("--- FAIL" in out) else "broken"
+
+def main():
+    with tempfile.TemporaryDirectory() as base:
+        clean = os.path.join(base, "clean"); shutil.copytree(ROOT, clean, ignore=shutil.ignore_patterns(".git", "docs"))
+        if run_tests(clean) != "pass":
+            sys.exit("the unmutated code fails its tests: fix that first")
+        rows = []
+        for mid, rule, f, a, b in MUTANTS:
+            d = os.path.join(base, mid); shutil.copytree(clean, d)
+            src = open(os.path.join(d, f)).read()
+            if src.count(a) != 1:
+                sys.exit(f"{mid}: anchor found {src.count(a)} times in {f}: update the mutant")
+            open(os.path.join(d, f), "w").write(src.replace(a, b))
+            t0 = time.time(); res = run_tests(d)
+            rows.append((mid, rule, f, {"pass": "SURVIVED", "fail": "killed", "broken": "DID NOT BUILD"}[res], time.time() - t0))
+            print(mid, rows[-1][3], rule, flush=True)
+            shutil.rmtree(d)
+    killed = sum(1 for r in rows if r[3] == "killed")
+    with open(os.path.join(ROOT, "docs", "MUTATION.md"), "w") as out:
+        out.write(f"# Mutation run\n\n`python3 scripts/mutate.py` breaks one rule at a time in a scratch copy and runs `gno test ./p/... ./r/...`.\n"
+                  f"A **killed** mutant means a test caught the broken rule. Result: **{killed} of {len(rows)} killed**.\n\n"
+                  "| id | rule broken | file | result |\n| --- | --- | --- | --- |\n")
+        for mid, rule, f, res, _ in rows:
+            out.write(f"| {mid} | {rule} | `{f}` | {res} |\n")
+    sys.exit(0 if killed == len(rows) else 1)
+
+if __name__ == "__main__":
+    main()

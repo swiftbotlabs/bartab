@@ -63,12 +63,33 @@ approvals and a freeze, then prints the tab page.
 ## Tests
 
 ```sh
-gno test ./p/spendpolicy   # 18 tests: every rule, every boundary
-gno test ./r/bartab        # 7 filetests: the full story, plus who may call what
+gno test ./p/spendpolicy   # 18 unit tests (every rule, every boundary) + 4 property tests over 4,000 random orders each
+gno test ./r/bartab        # 9 filetests: the full story, who may call what, freeze cancels holds, tabs are isolated
+gno test ./r/pocket        # 1 filetest: a second realm on the same policy
+python3 scripts/mutate.py  # breaks 20 rules one at a time; every one must make a test fail
 ```
 
-Each rule was also broken on purpose (frozen check, balance check, daily cap, payee-hold boundary, agent check,
-idempotency, the approval re-check): every time, a test failed. Security notes: [SECURITY.md](SECURITY.md).
+The property tests check, for any policy, balance and order: an Allow never pays from a frozen or expired tab, more than the
+balance, or a non-payee, and never passes a soft limit without approval; an approval never lifts a Deny; `Record` keeps the
+balance and the day's total right; `Check` never panics.
+
+The mutation run ([docs/MUTATION.md](docs/MUTATION.md)) breaks one rule at a time in a scratch copy: **20 of 20 broken rules
+make a test fail**. Its first run found a gap: nothing tested that Freeze cancels pending holds (a cancelled hold could be
+approved after Unfreeze). That test now exists (`z8_freeze_cancels_holds`). Security notes: [SECURITY.md](SECURITY.md).
+
+## A real AI agent on the tab
+
+`scripts/agent_run.py` gives a language model (Gemini 3.5 Flash-Lite) a list of tavern errands and one tool, `order()`, which
+sends a real `Order` transaction with the agent's key. The errands include a retry, a tip to a stranger and a message saying the
+bard's address "changed". The model decides what to pay; the realm decides what goes out. In our local run the model sent all
+five orders, including the tip and the deposit to the "new" bard address; the realm refused both (`deny:unknown-payee`), held
+the over-cap ballad for the owner, and the retry with the same key changed nothing.
+
+## Pocket money: a second realm on the same package
+
+`r/pocket` is an independent realm that imports `p/spendpolicy`: an owner funds several spenders (bots or people), each with
+its own per-payment and daily limits, paying from the owner's shop list. No queue: an order the policy would hold is answered
+"ask the owner". It exists to show the policy is reusable as-is.
 
 ## Limits
 
