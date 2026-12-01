@@ -23,6 +23,8 @@ replaced is refused.
 
 Live on the Gno.land testnet (onyx-1): https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab (the demo tab: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab:tab/1) · Demo video: https://apps.swiftbotlab.workers.dev/proof/bartab-demo-v2.mp4
 
+> The testnet realm above was deployed on 26 Nov. The 1 Dec change (at most 20 orders wait for the owner, [docs/GAS.md](docs/GAS.md)) is in this repository and its tests; it goes live with the next testnet deploy.
+
 ![Tab 1 on the testnet after the demo run (onyx-1)](docs/tab-1280.png)
 
 ![The realm's home page on the testnet](docs/home-onyx.png)
@@ -65,8 +67,8 @@ approvals and a freeze, then prints the tab page.
 ## Tests
 
 ```sh
-gno test ./p/spendpolicy   # 18 unit tests (every rule, every boundary) + 4 property tests over 4,000 random orders each
-gno test ./r/bartab        # 9 filetests: the full story, who may call what, freeze cancels holds, tabs are isolated
+gno test ./p/spendpolicy   # 18 unit tests + 4 property tests (4,000 random orders each) + 1,000 random sequences vs a Python reference
+gno test ./r/bartab        # 10 filetests (story, who may call what, freeze, isolation, 20-pending cap) + gas filetests (docs/GAS.md)
 gno test ./r/pocket        # 1 filetest: a second realm on the same policy
 python3 scripts/mutate.py  # breaks 20 rules one at a time; every one must make a test fail
 ```

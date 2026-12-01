@@ -57,8 +57,12 @@ change (per-payment cap never above the daily cap, no negative values, unique pa
 
 ## Tests
 
-`gno test ./p/spendpolicy` (18 unit tests, every branch and boundary, plus 4 property tests over 4,000 random orders each) and
-`gno test ./r/bartab` (9 filetests: the whole story, who may call what, freeze cancels holds, tabs are isolated).
+`gno test ./p/spendpolicy` (18 unit tests, every branch and boundary, plus 4 property tests over 4,000 random orders each, plus a
+differential test: 1,000 random spend sequences, 14,192 orders, whose expected decisions and tab state after every step come from a separate
+Python reference written from the documented rules, `scripts/ref_spendpolicy.py`; it catches 10 of 10 hand-made off-by-one and order
+mutants of `Check`/`Record`) and `gno test ./r/bartab` (10 filetests: the whole story, who may call what, freeze cancels holds, tabs are
+isolated, at most 20 orders wait for the owner; plus gas filetests `zg_*`). Worst-case gas for a runaway agent, before and after the
+pending cap: [docs/GAS.md](docs/GAS.md).
 `python3 scripts/mutate.py` breaks 20 of these rules one at a time; each one makes a test fail ([docs/MUTATION.md](docs/MUTATION.md)).
 
 ## Not covered

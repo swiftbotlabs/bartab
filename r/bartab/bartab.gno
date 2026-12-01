@@ -25,6 +25,7 @@ const (
 	maxMemo    = 64
 	maxIdemKey = 64
 	maxTabs    = 1000
+	maxPending = 20 // orders waiting for the owner, per tab; bounds Freeze, CloseTab and the tab page (measured in docs/GAS.md)
 )
 
 type Hold struct {
@@ -52,19 +53,20 @@ type Entry struct {
 }
 
 type Tab struct {
-	ID     int
-	Owner  address
-	Agent  address
-	Policy sp.Policy
-	State  sp.State
-	Holds  []*Hold
-	Ledger []Entry
-	Idem   map[string]string
-	Closed bool
-	Paid   int64 // total paid out to payees
-	Served int   // orders paid
-	CutOff int   // orders refused
-	Held   int   // orders held
+	ID      int
+	Owner   address
+	Agent   address
+	Policy  sp.Policy
+	State   sp.State
+	Holds   []*Hold
+	Pending []int // IDs of holds still waiting for the owner, oldest first (at most maxPending)
+	Ledger  []Entry
+	Idem    map[string]string
+	Closed  bool
+	Paid    int64 // total paid out to payees
+	Served  int   // orders paid
+	CutOff  int   // orders refused
+	Held    int   // orders held
 }
 
 var (
@@ -230,6 +232,7 @@ func SetCaps(cur realm, tabID int, perPayment, dailyCap int64) {
 func Approve(cur realm, tabID, holdID int) string {
 	t := ownerTab(cur, tabID)
 	h := pendingHold(t, holdID)
+	t.unpend(holdID)
 	d := sp.Check(t.Policy, t.State, sp.Request{To: h.To, Amount: h.Amount, Now: now(), OwnerApproved: true})
 	if d.Kind != sp.Allow {
 		h.Status = "refused:" + d.Reason
@@ -249,8 +252,28 @@ func Approve(cur realm, tabID, holdID int) string {
 func Reject(cur realm, tabID, holdID int) {
 	t := ownerTab(cur, tabID)
 	h := pendingHold(t, holdID)
+	t.unpend(holdID)
 	h.Status = "rejected"
 	t.log(t.Owner, "reject", h.Amount, h.To, "rejected", "hold "+strconv.Itoa(h.ID))
+}
+
+func (t *Tab) unpend(holdID int) {
+	for i, id := range t.Pending {
+		if id == holdID {
+			t.Pending = append(t.Pending[:i:i], t.Pending[i+1:]...)
+			return
+		}
+	}
+}
+
+// cancelPending cancels every hold still waiting (O(pending), never O(all holds)) and returns how many.
+func (t *Tab) cancelPending() int {
+	n := len(t.Pending)
+	for _, id := range t.Pending {
+		t.Holds[id-1].Status = "cancelled"
+	}
+	t.Pending = nil
+	return n
 }
 
 func pendingHold(t *Tab, holdID int) *Hold {
@@ -272,13 +295,7 @@ func Freeze(cur realm, tabID int) {
 		return
 	}
 	t.State.Frozen = true
-	n := 0
-	for _, h := range t.Holds {
-		if h.Status == "pending" {
-			h.Status = "cancelled"
-			n++
-		}
-	}
+	n := t.cancelPending()
 	t.log(t.Owner, "freeze", 0, "", "frozen", plural(n, "pending order")+" cancelled")
 }
 
@@ -298,11 +315,7 @@ func CloseTab(cur realm, tabID int) {
 	t.State.Balance = 0
 	t.State.Frozen = true
 	t.Closed = true
-	for _, h := range t.Holds {
-		if h.Status == "pending" {
-			h.Status = "cancelled"
-		}
-	}
+	t.cancelPending()
 	if left > 0 {
 		pay(cur, t.Owner, left)
 	}
@@ -347,8 +360,16 @@ func Order(cur realm, tabID int, to address, amount int64, memo, idemKey string)
 		t.log(caller, "order", amount, to, "allow", note)
 		return t.remember(idemKey, "allow")
 	case sp.Hold:
+		if len(t.Pending) >= maxPending {
+			// The owner has not answered the last maxPending holds: refuse rather than pile up more (each one would make
+			// Freeze, CloseTab and the tab page more expensive).
+			t.CutOff++
+			t.log(caller, "order", amount, to, "deny:too-many-pending", note)
+			return t.remember(idemKey, "deny:too-many-pending")
+		}
 		h := &Hold{ID: len(t.Holds) + 1, To: to, Payee: payeeName(t, to), Amount: amount, Memo: memo, Reason: d.Reason, Created: r.Now, Status: "pending"}
 		t.Holds = append(t.Holds, h)
+		t.Pending = append(t.Pending, h.ID)
 		t.Held++
 		t.log(caller, "order", amount, to, d.String(), note)
 		return t.remember(idemKey, "hold:"+strconv.Itoa(h.ID)+":"+d.Reason)

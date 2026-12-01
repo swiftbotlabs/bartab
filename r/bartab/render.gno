@@ -115,19 +115,12 @@ func renderTab(t *Tab) string {
 		}
 		b.WriteString("\n")
 	}
-	pending := 0
-	for _, h := range t.Holds {
-		if h.Status == "pending" {
-			pending++
-		}
-	}
+	pending := len(t.Pending)
 	b.WriteString("## Waiting for you (" + strconv.Itoa(pending) + ")\n\n")
 	if pending > 0 {
 		b.WriteString("| # | To | Amount | Why held | |\n|---|---|---:|---|---|\n")
-		for _, h := range t.Holds {
-			if h.Status != "pending" {
-				continue
-			}
+		for _, pid := range t.Pending {
+			h := t.Holds[pid-1]
 			hid := strconv.Itoa(h.ID)
 			b.WriteString("| " + hid + " | " + who(h.Payee, h.To) + " | " + gnot(h.Amount) + " | " + strings.TrimPrefix(outcome("hold:"+h.Reason), "⏸ held: ") + " | [Approve](" +
 				self.Call("Approve", "tabID", id, "holdID", hid) + ") · [Reject](" + self.Call("Reject", "tabID", id, "holdID", hid) + ") |\n")
@@ -157,7 +150,7 @@ var reasonWords = map[string]string{
 	"frozen": "tab frozen", "policy-expired": "tab expired", "session-expired": "session expired", "bad-amount": "bad amount",
 	"unknown-payee": "not a payee", "insufficient-balance": "not enough on the tab", "overflow": "overflow",
 	"payee-hold": "new payee address", "over-per-payment": "over the per-payment cap", "over-daily-cap": "over the daily cap",
-	"closed": "tab closed",
+	"closed": "tab closed", "too-many-pending": "20 orders already wait for you",
 }
 
 // outcome turns a ledger decision into words: allow -> paid, hold:<r> -> held, deny:<r> -> refused.
