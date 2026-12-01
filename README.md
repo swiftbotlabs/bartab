@@ -21,7 +21,7 @@ An approval lifts the soft limits (caps, payee hold) and never the hard ones (fr
 on the tab). Approving an old hold re-checks it against the tab as it is now, so a hold to an address you have since
 replaced is refused.
 
-Live on the Gno.land testnet (onyx-1): https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab (the demo tab: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab:tab/1) · Demo video: https://apps.swiftbotlab.workers.dev/proof/bartab-demo-v2.mp4
+Live on the Gno.land testnet (onyx-1): https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab (the demo tab: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab:tab/1) · Demo video: https://youtu.be/dCM9R30Mj4Q
 
 > The testnet realm above was deployed on 26 Nov. The 1 Dec change (at most 20 orders wait for the owner, [docs/GAS.md](docs/GAS.md)) is in this repository and its tests; it goes live with the next testnet deploy.
 
