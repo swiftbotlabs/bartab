@@ -2,6 +2,7 @@
 # Deploy spendpolicy + bartab (and pocket) under a namespace you control (your g1 address, or a name registered to it).
 #   NS=g1... KEY=bartab-owner ./deploy.sh            (testnet onyx-1 by default)
 #   PKGS="r/pocket" ... to deploy only some packages (spendpolicy must already be live under NS)
+#   SUFFIX=v2 deploys under new paths (p/NS/spendpolicyv2, r/NS/bartabv2, r/NS/pocketv2): realms are immutable, so a new version needs a new path
 #   REMOTE=... CHAINID=... to target another chain; GNOHOME=<keybase dir>; PASS=<password file> (dev keys only). DRY=1 only builds + tests the renamed copy.
 set -euo pipefail
 : "${NS:?namespace (your g1 address)}" "${KEY:?gnokey key name}"
@@ -11,14 +12,22 @@ SRC=$(cd "$(dirname "$0")/.." && pwd); OUT=$(mktemp -d)/bartab
 mkdir -p "$OUT"; cp -r "$SRC/p" "$SRC/r" "$SRC/gnowork.toml" "$OUT/"
 grep -rl 'barkeep' "$OUT" | xargs sed -i "s#gno.land/p/barkeep/#gno.land/p/$NS/#g; s#gno.land/r/barkeep/#gno.land/r/$NS/#g; s#p/barkeep/#p/$NS/#g"
 if grep -rn 'barkeep/' "$OUT" --include=*.gno --include=*.toml; then echo "namespace left behind"; exit 1; fi
-(cd "$OUT/p/spendpolicy" && "$GNO" test .) && (cd "$OUT/r/bartab" && "$GNO" test .) && (cd "$OUT/r/pocket" && "$GNO" test .)
+SUFFIX=${SUFFIX:-}
+if [ -n "$SUFFIX" ]; then
+  [[ "$SUFFIX" =~ ^[a-z0-9]+$ ]] || { echo "SUFFIX must be lowercase letters/digits"; exit 1; }
+  # imports keep the package's own name as an explicit identifier (gno requires it when the path's last element differs)
+  grep -rl "$NS/" "$OUT" | xargs sed -i -E "s#^(\s*|import\s+)\"(gno\.land/[pr]/$NS/)(spendpolicy|bartab|pocket)\"#\1\3 \"\2\3$SUFFIX\"#"
+  grep -rl "$NS/" "$OUT" | xargs sed -i -E "s#(gno\.land/[pr]/$NS/)(spendpolicy|bartab|pocket)([\"/])#\1\2$SUFFIX\3#g"
+  if grep -rnE "gno\.land/[pr]/$NS/(spendpolicy|bartab|pocket)[\"/]" "$OUT" --include=*.gno --include=*.toml; then echo "old path left behind"; exit 1; fi
+fi
+(cd "$OUT/p/spendpolicy" && "$GNO" test .) && (cd "$OUT/r/bartab" && "$GNO" test .) && (cd "$OUT/r/pocket" && "$GNO" test .) || { echo "TESTS FAILED on the renamed copy: not deploying"; exit 1; }
 echo "renamed copy tested: $OUT"
 [ -n "${DRY:-}" ] && exit 0
 HOMEARG=(); [ -n "${GNOHOME:-}" ] && HOMEARG=(-home "$GNOHOME")
 for pkg in ${PKGS:-p/spendpolicy r/bartab r/pocket}; do
   kind=${pkg%%/*}; name=${pkg#*/}
-  "$GNOKEY" maketx addpkg "${HOMEARG[@]}" -pkgpath "gno.land/$kind/$NS/$name" -pkgdir "$OUT/$pkg" \
+  "$GNOKEY" maketx addpkg "${HOMEARG[@]}" -pkgpath "gno.land/$kind/$NS/$name$SUFFIX" -pkgdir "$OUT/$pkg" \
     -gas-fee 100000ugnot -gas-wanted 80000000 -max-deposit 10000000ugnot \
     -broadcast -chainid "$CHAINID" -remote "$REMOTE" ${PASS:+-insecure-password-stdin} "$KEY" < "${PASS:-/dev/tty}"
 done
-echo "check: $GNOKEY query vm/qrender --data gno.land/r/$NS/bartab: -remote $REMOTE"
+echo "check: $GNOKEY query vm/qrender --data gno.land/r/$NS/bartab$SUFFIX: -remote $REMOTE"

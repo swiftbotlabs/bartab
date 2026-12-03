@@ -48,6 +48,8 @@ func renderHome() string {
 	var b strings.Builder
 	b.WriteString("# Bar Tab\n\n")
 	b.WriteString("**Give your AI agent a tab, not your wallet.**\n\n")
+	b.WriteString(renderLive())
+	b.WriteString("## How it works\n\n")
 	b.WriteString("You open a tab with GNOT and name your agent's address. The agent orders payments. The barkeep (this realm) checks every order against your rules before a coin moves:\n\n")
 	b.WriteString("- a cap per payment and a cap per day; over either, the order waits for you;\n")
 	b.WriteString("- an allowlist of payees; anyone else is refused;\n")
@@ -129,20 +131,51 @@ func renderTab(t *Tab) string {
 	}
 	b.WriteString("## Ledger (newest first)\n\n")
 	for i := len(t.Ledger) - 1; i >= 0 && i >= len(t.Ledger)-20; i-- {
-		e := t.Ledger[i]
-		line := "- `" + clock(e.Time) + "` **" + e.Action + "**"
-		if e.Amount != 0 {
-			line += " " + gnot(e.Amount)
-		}
-		if e.To != "" {
-			line += " → " + who(e.Payee, e.To)
-		}
-		line += ": " + outcome(e.Decision)
-		if e.Note != "" {
-			line += " · _" + esc(e.Note) + "_"
-		}
-		b.WriteString(line + "\n")
+		b.WriteString(ledgerLine(t.Ledger[i]) + "\n")
 	}
+	return b.String()
+}
+
+func ledgerLine(e Entry) string {
+	line := "- `" + clock(e.Time) + "` **" + e.Action + "**"
+	if e.Amount != 0 {
+		line += " " + gnot(e.Amount)
+	}
+	if e.To != "" {
+		line += " → " + who(e.Payee, e.To)
+	}
+	line += ": " + outcome(e.Decision)
+	if e.Note != "" {
+		line += " · _" + esc(e.Note) + "_"
+	}
+	return line
+}
+
+// renderLive opens the front page on what the barkeep just did: the newest tab with a ledger, its spend bar and its last 6 decisions.
+func renderLive() string {
+	var t *Tab
+	for i := len(tabs) - 1; i >= 0; i-- {
+		if len(tabs[i].Ledger) > 0 {
+			t = tabs[i]
+			break
+		}
+	}
+	if t == nil {
+		return ""
+	}
+	id := strconv.Itoa(t.ID)
+	spent := int64(0)
+	if t.State.SpentDay == time.Now().Unix()/86400 {
+		spent = t.State.SpentToday
+	}
+	var b strings.Builder
+	b.WriteString("## Live on this realm now\n\n")
+	b.WriteString("[Tab " + id + "](" + selfURL + ":tab/" + id + "), " + status(t) + ". Spent today " + gnot(spent) + " of " + gnot(t.Policy.DailyCap) + " " + bar(spent, t.Policy.DailyCap) +
+		" · " + strconv.Itoa(len(t.Pending)) + " waiting for the owner\n\n")
+	for i := len(t.Ledger) - 1; i >= 0 && i >= len(t.Ledger)-6; i-- {
+		b.WriteString(ledgerLine(t.Ledger[i]) + "\n")
+	}
+	b.WriteString("\n[Full ledger of tab " + id + "](" + selfURL + ":tab/" + id + ")\n\n")
 	return b.String()
 }
 

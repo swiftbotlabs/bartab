@@ -21,9 +21,9 @@ An approval lifts the soft limits (caps, payee hold) and never the hard ones (fr
 on the tab). Approving an old hold re-checks it against the tab as it is now, so a hold to an address you have since
 replaced is refused.
 
-Live on the Gno.land testnet (onyx-1): https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab (the demo tab: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab:tab/1) · Demo video: https://youtu.be/dCM9R30Mj4Q
+Live on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv2 . Its front page opens on the newest tab's last decisions, paid, held and refused (the demo tab: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv2:tab/1) · Demo video: https://youtu.be/dCM9R30Mj4Q
 
-> The testnet realm above was deployed on 26 Nov. The 1 Dec change (at most 20 orders wait for the owner, [docs/GAS.md](docs/GAS.md)) is in this repository and its tests; it goes live with the next testnet deploy.
+> Realms on gno.land can't be upgraded in place, so the current code lives at `bartabv2` (with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv2` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv2`), deployed with `SUFFIX=v2 scripts/deploy.sh`. The 26 Nov version stays live at https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab as v1 (it predates the 20-order cap in [docs/GAS.md](docs/GAS.md)).
 
 ![Tab 1 on the testnet after the demo run (onyx-1)](docs/tab-1280.png)
 
