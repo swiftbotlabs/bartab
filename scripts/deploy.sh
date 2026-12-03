@@ -18,8 +18,20 @@ if [ -n "$SUFFIX" ]; then
   # imports keep the package's own name as an explicit identifier (gno requires it when the path's last element differs)
   grep -rl "$NS/" "$OUT" | xargs sed -i -E "s#^(\s*|import\s+)\"(gno\.land/[pr]/$NS/)(spendpolicy|bartab|pocket)\"#\1\3 \"\2\3$SUFFIX\"#"
   grep -rl "$NS/" "$OUT" | xargs sed -i -E "s#(gno\.land/[pr]/$NS/)(spendpolicy|bartab|pocket)([\"/])#\1\2$SUFFIX\3#g"
-  if grep -rnE "gno\.land/[pr]/$NS/(spendpolicy|bartab|pocket)[\"/]" "$OUT" --include=*.gno --include=*.toml; then echo "old path left behind"; exit 1; fi
+  if grep -rnE "gno\.land/[pr]/$NS/(spendpolicy|bartab|pocket)[\"/]" "$OUT" --include=*.gno --include=*.toml; then echo "old path left behind"; exit 1; fi  # gno >= 1.8 (onyx runs vm v1.8.1-rc.1) requires the package name to equal the last path element
+  for d in p/spendpolicy r/bartab r/pocket; do
+    n=${d#*/}; sed -i -E "s/^package $n(_test)?\b/package $n$SUFFIX\1/" "$OUT/$d"/*.gno
+  done
 fi
+# every deployed package's name must equal the last element of its module path (checked here, since gno 1.7.1 does not)
+for d in p/spendpolicy r/bartab r/pocket; do
+  mod=$(sed -nE 's/^module = "(.*)"/\1/p' "$OUT/$d/gnomod.toml"); want=${mod##*/}
+  for g in "$OUT/$d"/*.gno; do
+    got=$(sed -nE 's/^package ([A-Za-z0-9_]+).*/\1/p' "$g" | head -1)
+    [ "$got" = "$want" ] || [ "$got" = "${want}_test" ] || { echo "PACKAGE NAME MISMATCH: $g is '$got', path wants '$want': not deploying"; exit 1; }
+  done
+done
+echo "package names match their paths"
 (cd "$OUT/p/spendpolicy" && "$GNO" test .) && (cd "$OUT/r/bartab" && "$GNO" test .) && (cd "$OUT/r/pocket" && "$GNO" test .) || { echo "TESTS FAILED on the renamed copy: not deploying"; exit 1; }
 echo "renamed copy tested: $OUT"
 # Ship the code, not the tests: the tests ran above and live in the repo. sequences_data_test.gno alone is 963 KB, and onyx's RPC
