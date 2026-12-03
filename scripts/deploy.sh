@@ -22,6 +22,15 @@ if [ -n "$SUFFIX" ]; then
 fi
 (cd "$OUT/p/spendpolicy" && "$GNO" test .) && (cd "$OUT/r/bartab" && "$GNO" test .) && (cd "$OUT/r/pocket" && "$GNO" test .) || { echo "TESTS FAILED on the renamed copy: not deploying"; exit 1; }
 echo "renamed copy tested: $OUT"
+# Ship the code, not the tests: the tests ran above and live in the repo. sequences_data_test.gno alone is 963 KB, and onyx's RPC
+# refuses an addpkg body that large ("request body too large"). Then check every package's payload before anything is sent.
+find "$OUT" \( -name '*_test.gno' -o -name '*_filetest.gno' \) -delete; find "$OUT" -type d -name filetests -empty -delete
+MAXKB=${MAXKB:-200}
+for pkg in ${PKGS:-p/spendpolicy r/bartab r/pocket}; do
+  kb=$(du -sk "$OUT/$pkg" | cut -f1); echo "payload $pkg: ${kb} KB"
+  [ "$kb" -le "$MAXKB" ] || { echo "PAYLOAD TOO LARGE: $pkg is ${kb} KB (max ${MAXKB} KB): not deploying"; exit 1; }
+  ls "$OUT/$pkg"/*.gno >/dev/null 2>&1 || { echo "no .gno files left in $pkg: not deploying"; exit 1; }
+done
 [ -n "${DRY:-}" ] && exit 0
 HOMEARG=(); [ -n "${GNOHOME:-}" ] && HOMEARG=(-home "$GNOHOME")
 for pkg in ${PKGS:-p/spendpolicy r/bartab r/pocket}; do
