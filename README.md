@@ -68,7 +68,7 @@ approvals and a freeze, then prints the tab page.
 
 ```sh
 gno test ./p/spendpolicy   # 18 unit tests + 4 property tests (4,000 random orders each) + 1,000 random sequences vs a Python reference
-gno test ./r/bartab        # 10 filetests (story, who may call what, freeze, isolation, 20-pending cap) + gas filetests (docs/GAS.md)
+gno test ./r/bartab        # 10 filetests (story, who may call what, freeze, isolation, 20-pending cap), 100 random sequences vs the realm model, gas filetests (docs/GAS.md)
 gno test ./r/pocket        # 1 filetest: a second realm on the same policy
 python3 scripts/mutate.py  # breaks 20 rules one at a time; every one must make a test fail
 ```
@@ -80,6 +80,29 @@ balance and the day's total right; `Check` never panics.
 The mutation run ([docs/MUTATION.md](docs/MUTATION.md)) breaks one rule at a time in a scratch copy: **20 of 20 broken rules
 make a test fail**. Its first run found a gap: nothing tested that Freeze cancels pending holds (a cancelled hold could be
 approved after Unfreeze). That test now exists (`z8_freeze_cancels_holds`). Security notes: [SECURITY.md](SECURITY.md).
+
+## Differential test
+
+`difftest/model.py` is a separate Python model of the whole realm, written from this README and the functions' doc comments:
+tabs, owners, agents and strangers, payees and their hold times, the 20-order queue, retries, approvals, freeze, close and
+refunds. `difftest/gen.py` generates random call sequences aimed at the edges (amounts at each cap, at what is left of the day and
+at the balance, and one over; block times exactly at a payee's usable time, at UTC midnight and at expiry, and one second before;
+caps of 0 and 2^63-1; a flood past the queue; 33 payees; wrong callers, bad names, invalid addresses). The real realm replays them
+in `gno test`, and after every call its answer (or panic) and its state are compared with the model's: where every coin is, plus
+each tab's status, balance, spent-today, caps, payees, waiting orders and newest ledger line.
+
+```sh
+GNO=/path/to/gno python3 difftest/run.py --seed 20261205 --n 1000
+```
+
+| Run (seed 20261205) | Result |
+|---|---|
+| Clean realm: 1,000 sequences, 27,094 calls (answers: 1,354 allow, 1,646 hold, 7,488 deny, 6,953 rejected calls such as a stranger's Freeze, 9,653 ok or a new tab id) | **0 mismatches** |
+| Same sequences, 6 planted bugs, one at a time (per-payment cap off by one, a 21st order waits, an approved payment not counted toward the day, Unfreeze revives cancelled holds, refund 1 ugnot short, payee hold ends 1 s early) | **6 of 6 caught** |
+
+The first run found one real gap between the docs and the code: an order on a closed tab is answered `deny:closed` but writes no
+ledger line (see Limits). The first 100 sequences are committed as `r/bartab/filetests/zd_diff_00_filetest.gno`, so plain
+`gno test ./r/bartab` runs them too.
 
 ## A real AI agent on the tab
 
@@ -117,7 +140,8 @@ its own per-payment and daily limits, paying from the owner's shop list. No queu
 
 ## Limits
 
-ugnot only (GRC20 through wugnot is the next step). The owner key is trusted. Ledger pages show the newest 20 entries.
+ugnot only (GRC20 through wugnot is the next step). The owner key is trusted. Ledger pages show the newest 20 entries. Once a tab
+is closed its ledger ends at the close: a later order is answered `deny:closed` but not written to the ledger.
 
 ## Licence
 

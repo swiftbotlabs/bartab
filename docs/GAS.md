@@ -23,3 +23,18 @@ runs: about 2,400 gas per existing ledger entry, on top of ~400,000 for an order
 flat; that is the next change, not done yet.
 
 Reproduce: `gno test ./r/bartab -v | grep zg_` (gno 1.8.0-rc1, 1 Dec 2026).
+
+## Worst case at the limits (5 Dec)
+
+One tab filled to every limit the realm has: 32 payees with 32-character names, 20 held orders with 64-character memos and retry
+keys, and a refused 21st (filetests `zg_worst_*`; each step = that filetest minus `zg_worst_setup`, gno 1.8.0-rc1).
+
+| Step at the limits | Gas |
+|---|---:|
+| Render the tab page | 67,089,288 |
+| Render the front page (its live block shows this tab) | 14,172,685 |
+| A paid order to the 32nd payee | 956,307 |
+| Freeze (cancels the 20 that wait) | 497,397 |
+
+Every step is bounded by the caps (32 payees, 20 waiting, 20 ledger lines shown), so no agent can push these numbers higher; the
+ledger-write growth above still applies to orders.

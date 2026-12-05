@@ -2,6 +2,12 @@
 
 All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2026).
 
+## 2026-12-05
+- Differential test of the whole realm: `difftest/` (Python model of the realm, random edge-aimed call sequences, one-command
+  runner). 1,000 sequences, 27,094 calls, 0 mismatches; 6 of 6 planted bugs caught. The first 100 sequences run in `gno test`
+  (`zd_diff_00`). The first run found that an order on a closed tab writes no ledger line; README Limits now says so.
+- `zg_worst_*` gas filetests: one tab at every limit (32 payees, 20 waiting, longest memos); numbers in docs/GAS.md.
+
 ## 2026-11-28
 - Mutation testing: `scripts/mutate.py` breaks 20 rules one at a time; results in `docs/MUTATION.md` (20 of 20 caught).
   The first run found an untested rule (Freeze cancelling pending holds); added `z8_freeze_cancels_holds`.
