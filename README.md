@@ -68,7 +68,7 @@ approvals and a freeze, then prints the tab page.
 
 ```sh
 gno test ./p/spendpolicy   # 18 unit tests + 4 property tests (4,000 random orders each) + 1,000 random sequences vs a Python reference
-gno test ./r/bartab        # 10 filetests (story, who may call what, freeze, isolation, 20-pending cap), 100 random sequences vs the realm model, gas filetests (docs/GAS.md)
+gno test ./r/bartab        # 11 filetests (story, who may call what, freeze, isolation, 20-pending cap, front page), 100 random sequences vs the realm model, gas filetests (docs/GAS.md)
 gno test ./r/pocket        # 1 filetest: a second realm on the same policy
 python3 scripts/mutate.py  # breaks 20 rules one at a time; every one must make a test fail
 ```
