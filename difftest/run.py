@@ -32,6 +32,8 @@ PLANTS = [
      "\tt.State.Frozen = false\n", "\tt.State.Frozen = false\n\tfor _, h := range t.Holds {\n\t\tif h.Status == \"cancelled\" {\n\t\t\th.Status = \"pending\"\n\t\t\tt.Pending = append(t.Pending, h.ID)\n\t\t}\n\t}\n"),
     ("B5", "CloseTab refunds one ugnot short", RT, "\tleft := t.State.Balance\n", "\tleft := t.State.Balance\n\tif left > 0 {\n\t\tleft--\n\t}\n"),
     ("B6", "a payee's hold ends one second early", SP, "if r.Now < payee.UsableAt {", "if r.Now < payee.UsableAt-1 {"),
+    ("B7", "an order on a closed tab is not written to the ledger (the v1/v2 behaviour)", RT,
+     "\t\tt.log(caller, \"order\", amount, to, \"deny:closed\", memo)\n", "\n"),
 ]
 
 

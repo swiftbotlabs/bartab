@@ -342,6 +342,10 @@ func Order(cur realm, tabID int, to address, amount int64, memo, idemKey string)
 		}
 	}
 	if t.Closed {
+		// Refused like any other order, and written to the ledger like any other refusal: the ledger shows the agent
+		// still trying after the owner closed the tab.
+		t.CutOff++
+		t.log(caller, "order", amount, to, "deny:closed", memo)
 		return t.remember(idemKey, "deny:closed")
 	}
 	sessAddr, sessExp, _, isSession := runtime.GetSessionInfo()

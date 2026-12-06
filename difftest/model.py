@@ -299,9 +299,10 @@ class World:
 
     def _decide(self, t, to, amount, now):
         if t.closed:
-            # FINDING 1 of the first run (5 Dec): the README says every decision, refusals included, is written to the ledger,
-            # but the realm answers an order on a CLOSED tab with "deny:closed" and writes nothing (the ledger ends at
-            # "close"). The README now says so; the model follows the documented exception.
+            # FINDING 1 of the first run (5 Dec): the realm answered an order on a CLOSED tab with "deny:closed" but wrote
+            # nothing, although the README says every decision, refusals included, is written to the ledger. Fixed in the
+            # realm (filetest z12); the model now holds the realm to the README with no exception.
+            t.note("order", "deny:closed", amount)
             return "deny:closed"
         r = t.hard_refusal(to, amount, now)
         if r:
