@@ -28,8 +28,12 @@ MUTANTS = [  # (id, rule, file, original, mutated)
     ("M18", "approving an old hold re-checks it against the tab as it is now", RT,
      "d := sp.Check(t.Policy, t.State, sp.Request{To: h.To, Amount: h.Amount, Now: now(), OwnerApproved: true})",
      "d := sp.Decision{Kind: sp.Allow}"),
-    ("M19", "freeze cancels every pending hold", RT, "\t\t\th.Status = \"cancelled\"\n\t\t\tn++", "\t\t\tn++"),
+    ("M19", "freeze cancels every pending hold", RT, "\t\tt.Holds[id-1].Status = \"cancelled\"\n", "\t\t_ = id\n"),
     ("M20", "an approval pays only a pending hold (no double approve)", RT, "\t\tpanic(\"hold is \" + h.Status)", "\t\t_ = h.Status"),
+    ("M21", "an order on a closed tab is written to the ledger too", RT,
+     "\t\tt.log(caller, \"order\", amount, to, \"deny:closed\", memo)\n", "\n"),
+    ("M22", "an order on a closed tab counts as cut off", RT, "\t\tt.CutOff++\n\t\tt.log(caller, \"order\", amount, to, \"deny:closed\"",
+     "\t\tt.log(caller, \"order\", amount, to, \"deny:closed\""),
 ]
 
 def run_tests(d):

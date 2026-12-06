@@ -1,7 +1,7 @@
 # Mutation run
 
 `python3 scripts/mutate.py` breaks one rule at a time in a scratch copy and runs `gno test ./p/... ./r/...`.
-A **killed** mutant means a test caught the broken rule. Result: **20 of 20 killed**.
+A **killed** mutant means a test caught the broken rule. Result: **22 of 22 killed**.
 
 | id | rule broken | file | result |
 | --- | --- | --- | --- |
@@ -25,3 +25,5 @@ A **killed** mutant means a test caught the broken rule. Result: **20 of 20 kill
 | M18 | approving an old hold re-checks it against the tab as it is now | `r/bartab/bartab.gno` | killed |
 | M19 | freeze cancels every pending hold | `r/bartab/bartab.gno` | killed |
 | M20 | an approval pays only a pending hold (no double approve) | `r/bartab/bartab.gno` | killed |
+| M21 | an order on a closed tab is written to the ledger too | `r/bartab/bartab.gno` | killed |
+| M22 | an order on a closed tab counts as cut off | `r/bartab/bartab.gno` | killed |

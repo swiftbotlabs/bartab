@@ -7,7 +7,8 @@ session key). These are the rules the realm follows and the tests that pin them.
 `spendpolicy.Check`, where every hard limit (frozen, expired, unknown payee, not enough balance, overflow) comes before any soft
 one (caps, a new payee's hold), and an owner approval lifts only soft ones. Only the tab's agent may order and only its owner may
 manage it. Retries with the same key never pay twice. Refusals are recorded on-chain like payments. 18 unit tests, 4 property tests
-(16,000 random orders), 9 filetests and a mutation run (20 of 20 broken rules caught) pin these rules.
+(16,000 random orders), 12 scenario filetests, a differential test of the whole realm and a mutation run (22 of 22 broken rules
+caught) pin these rules.
 
 ## 1. The banker never leaves the paying function
 
@@ -35,7 +36,8 @@ name, is only usable without approval after the tab's hold period (filetest z1, 
 ## 4. Refusals are on the record
 
 `Order` does not panic on a policy outcome. A refused or held order is written to the tab's ledger and emitted as a
-`BarTab` event in the same transaction, so the owner sees what the agent tried, not only what it did.
+`BarTab` event in the same transaction, so the owner sees what the agent tried, not only what it did. That includes an order
+on a closed tab (since v3, filetest z12; the v1 and v2 realms answer it `deny:closed` without a ledger line).
 
 ## 5. Retries never pay twice
 
@@ -60,10 +62,10 @@ change (per-payment cap never above the daily cap, no negative values, unique pa
 `gno test ./p/spendpolicy` (18 unit tests, every branch and boundary, plus 4 property tests over 4,000 random orders each, plus a
 differential test: 1,000 random spend sequences, 14,192 orders, whose expected decisions and tab state after every step come from a separate
 Python reference written from the documented rules, `scripts/ref_spendpolicy.py`; it catches 10 of 10 hand-made off-by-one and order
-mutants of `Check`/`Record`) and `gno test ./r/bartab` (10 filetests: the whole story, who may call what, freeze cancels holds, tabs are
-isolated, at most 20 orders wait for the owner; plus gas filetests `zg_*`). Worst-case gas for a runaway agent, before and after the
+mutants of `Check`/`Record`) and `gno test ./r/bartab` (12 filetests: the whole story, who may call what, freeze cancels holds, tabs are
+isolated, at most 20 orders wait for the owner, the front page, a closed tab's refusals on the ledger; plus gas filetests `zg_*`). Worst-case gas for a runaway agent, before and after the
 pending cap: [docs/GAS.md](docs/GAS.md).
-`python3 scripts/mutate.py` breaks 20 of these rules one at a time; each one makes a test fail ([docs/MUTATION.md](docs/MUTATION.md)).
+`python3 scripts/mutate.py` breaks 22 of these rules one at a time; each one makes a test fail ([docs/MUTATION.md](docs/MUTATION.md)).
 
 ## Not covered
 

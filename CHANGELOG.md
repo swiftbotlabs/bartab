@@ -2,6 +2,15 @@
 
 All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2026).
 
+## 2026-12-06 (v3)
+- Fix: an order on a closed tab is now written to the ledger and counted as cut off, like every other refusal (the gap the
+  differential test found on 5 Dec). New filetest `z12_closed_tab_ledger` failed on the old code and passes on the fix; the
+  difftest model drops its exception, and a seventh planted bug (the old behaviour) is caught. Full re-run: 1,000 sequences,
+  27,094 calls, 0 mismatches.
+- `scripts/mutate.py`: M19's anchor had gone stale with the 20-order cap (the script stopped before running); fixed, and two
+  mutants added for the closed-tab rule (22 in all).
+- v3 paths (`SUFFIX=v3 scripts/deploy.sh`): `p/<ns>/spendpolicyv3`, `r/<ns>/bartabv3`, `r/<ns>/pocketv3`. v1 and v2 stay live, labelled in the README.
+
 ## 2026-12-05
 - Differential test of the whole realm: `difftest/` (Python model of the realm, random edge-aimed call sequences, one-command
   runner). 1,000 sequences, 27,094 calls, 0 mismatches; 6 of 6 planted bugs caught. The first 100 sequences run in `gno test`

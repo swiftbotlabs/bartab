@@ -21,9 +21,9 @@ An approval lifts the soft limits (caps, payee hold) and never the hard ones (fr
 on the tab). Approving an old hold re-checks it against the tab as it is now, so a hold to an address you have since
 replaced is refused.
 
-Live on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv2 . Its front page opens on the newest tab's last decisions, paid, held and refused (the demo tab: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv2:tab/1) · Demo video: https://youtu.be/dCM9R30Mj4Q
+**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 . The front page opens on the newest tab's last decisions, paid, held and refused; tab 2 is a real AI agent's run (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3:tab/2) · Demo video: https://youtu.be/dCM9R30Mj4Q
 
-> Realms on gno.land can't be upgraded in place, so the current code lives at `bartabv2` (with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv2` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv2`), deployed with `SUFFIX=v2 scripts/deploy.sh`. The 26 Nov version stays live at https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab as v1 (it predates the 20-order cap in [docs/GAS.md](docs/GAS.md)).
+> Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v3** (`bartabv3`, with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3`, deployed with `SUFFIX=v3 scripts/deploy.sh`) is the current code: it also writes an order on a closed tab to the ledger (see Differential test). Older versions stay live for the record and are not maintained: v2 https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv2 (3 Dec; a closed tab's refusals are not on its ledger) and v1 https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab (26 Nov; also predates the 20-order cap in [docs/GAS.md](docs/GAS.md)).
 
 ![Tab 1 on the testnet after the demo run (onyx-1)](docs/tab-1280.png)
 
@@ -68,9 +68,9 @@ approvals and a freeze, then prints the tab page.
 
 ```sh
 gno test ./p/spendpolicy   # 18 unit tests + 4 property tests (4,000 random orders each) + 1,000 random sequences vs a Python reference
-gno test ./r/bartab        # 11 filetests (story, who may call what, freeze, isolation, 20-pending cap, front page), 100 random sequences vs the realm model, gas filetests (docs/GAS.md)
+gno test ./r/bartab        # 12 filetests (story, who may call what, freeze, isolation, 20-pending cap, front page, closed-tab ledger), 100 random sequences vs the realm model, gas filetests (docs/GAS.md)
 gno test ./r/pocket        # 1 filetest: a second realm on the same policy
-python3 scripts/mutate.py  # breaks 20 rules one at a time; every one must make a test fail
+python3 scripts/mutate.py  # breaks 22 rules one at a time; every one must make a test fail
 ```
 
 The property tests check, for any policy, balance and order: an Allow never pays from a frozen or expired tab, more than the
@@ -97,11 +97,13 @@ GNO=/path/to/gno python3 difftest/run.py --seed 20261205 --n 1000
 
 | Run (seed 20261205) | Result |
 |---|---|
-| Clean realm: 1,000 sequences, 27,094 calls (answers: 1,354 allow, 1,646 hold, 7,488 deny, 6,953 rejected calls such as a stranger's Freeze, 9,653 ok or a new tab id) | **0 mismatches** |
-| Same sequences, 6 planted bugs, one at a time (per-payment cap off by one, a 21st order waits, an approved payment not counted toward the day, Unfreeze revives cancelled holds, refund 1 ugnot short, payee hold ends 1 s early) | **6 of 6 caught** |
+| Clean realm (v3 code, 6 Dec): 1,000 sequences, 27,094 calls (answers: 1,354 allow, 1,646 hold, 7,488 deny, 6,953 rejected calls such as a stranger's Freeze, 9,653 ok or a new tab id) | **0 mismatches** |
+| Same sequences, 7 planted bugs, one at a time (per-payment cap off by one, a 21st order waits, an approved payment not counted toward the day, Unfreeze revives cancelled holds, refund 1 ugnot short, payee hold ends 1 s early, a closed tab's refusal left off the ledger as in v1/v2) | **7 of 7 caught** |
 
-The first run found one real gap between the docs and the code: an order on a closed tab is answered `deny:closed` but writes no
-ledger line (see Limits). The first 100 sequences are committed as `r/bartab/filetests/zd_diff_00_filetest.gno`, so plain
+The first run found one real gap between the docs and the code: an order on a closed tab was answered `deny:closed` but wrote no
+ledger line, although "every decision, refusals included" is on the ledger. Fixed in v3 (6 Dec): the refusal is written and
+counted as cut off, `z12_closed_tab_ledger` pins it (it failed on the old code), the model no longer carries the exception,
+and the run above is the full re-run on the fixed realm. The first 100 sequences are committed as `r/bartab/filetests/zd_diff_00_filetest.gno`, so plain
 `gno test ./r/bartab` runs them too.
 
 ## A real AI agent on the tab
@@ -140,8 +142,8 @@ its own per-payment and daily limits, paying from the owner's shop list. No queu
 
 ## Limits
 
-ugnot only (GRC20 through wugnot is the next step). The owner key is trusted. Ledger pages show the newest 20 entries. Once a tab
-is closed its ledger ends at the close: a later order is answered `deny:closed` but not written to the ledger.
+ugnot only (GRC20 through wugnot is the next step). The owner key is trusted. Ledger pages show the newest 20 entries. On the older v2 and v1
+realms, an order on a closed tab is refused but not written to the ledger (fixed in v3).
 
 ## Licence
 
