@@ -23,7 +23,7 @@ An approval lifts the soft limits (caps, payee hold) and never the hard ones (fr
 on the tab). Approving an old hold re-checks it against the tab as it is now, so a hold to an address you have since
 replaced is refused.
 
-**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 . The front page opens on the newest tab's last decisions, paid, held and refused; tab 2 is a real AI agent's run (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3:tab/2) · Demo video: https://youtu.be/WoIs3ffEbKU
+**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 . The front page opens on the newest tab's last decisions, paid, held and refused; tab 2 is a real AI agent's run (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3:tab/2) · Demo video: https://youtu.be/aEBGDdqq-tA
 
 > Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v3** (`bartabv3`, with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3`, deployed with `SUFFIX=v3 scripts/deploy.sh`) is the current code: it also writes an order on a closed tab to the ledger (see Differential test). Older versions stay live for the record and are not maintained: v2 https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv2 (3 Dec; a closed tab's refusals are not on its ledger) and v1 https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab (26 Nov; also predates the 20-order cap in [docs/GAS.md](docs/GAS.md)).
 
