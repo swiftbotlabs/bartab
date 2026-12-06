@@ -2,6 +2,19 @@
 
 All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2026).
 
+## 2026-12-07 (v5 text, no realm change)
+- `mcp/bartab_mcp.py` (bartab-mcp): an MCP server, stdio, standard library only, with three tools bound to one tab (order,
+  tab status, ledger). Offline tests `mcp/test_bartab_mcp.py`; end-to-end test against gnodev `mcp/e2e_gnodev.py`
+  (paid, held, refused, retry, ledger, bad input refused before any tx).
+- CI (`.github/workflows/ci.yml`): builds gno from the v1.8.0 and v1.7.1 release tags (each pinned to its commit), runs
+  `gno test` on every package, the realm differential test (1,000 sequences on v1.8.0, 100 on v1.7.1), the mutation run
+  (and fails if `docs/MUTATION.md` differs) and the MCP tests. README badge.
+- README: credits what session keys and gnomcp already offer (scoped paths, spend limit, expiry) and lists what Bar Tab adds;
+  one mutation count (22 of 22); differential-test numbers split by level (package 1,000 sequences / 14,192 orders; realm
+  1,000 sequences / 27,094 calls, 100 of them in plain `gno test`); `pocketv3` linked as the second realm live on the
+  testnet; a one-link OpenTab form. SECURITY: the unscripted "10 of 10" package mutants dropped (not reproducible from the
+  repo); MCP server notes.
+
 ## 2026-12-06 (v3)
 - Fix: an order on a closed tab is now written to the ledger and counted as cut off, like every other refusal (the gap the
   differential test found on 5 Dec). New filetest `z12_closed_tab_ledger` failed on the old code and passes on the fix; the
@@ -18,7 +31,8 @@ All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2
 - `zg_worst_*` gas filetests: one tab at every limit (32 payees, 20 waiting, longest memos); numbers in docs/GAS.md.
 
 ## 2026-11-28
-- Mutation testing: `scripts/mutate.py` breaks 20 rules one at a time; results in `docs/MUTATION.md` (20 of 20 caught).
+- Mutation testing: `scripts/mutate.py` breaks 20 rules one at a time; results in `docs/MUTATION.md` (20 of 20 caught then;
+  22 of 22 since v3).
   The first run found an untested rule (Freeze cancelling pending holds); added `z8_freeze_cancels_holds`.
 - Property tests for `spendpolicy` (4 tests x 4,000 random policies, balances and orders).
 - `z9_tabs_are_isolated`: two tabs, same idempotency key, separate daily totals, freeze and agent rights per tab.

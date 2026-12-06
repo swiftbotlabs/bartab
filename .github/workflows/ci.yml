@@ -1,0 +1,82 @@
+# Bar Tab CI: every push and pull request builds gno from a pinned, tagged release and runs
+#   1. gno test on every package (p/spendpolicy incl. the 1,000-sequence package differential test, r/bartab, r/pocket),
+#   2. the realm differential test (difftest/run.py: 1,000 random call sequences vs the Python model, plus every planted bug),
+#   3. the mutation run (scripts/mutate.py: 22 broken rules, each must make a test fail) and checks that the committed
+#      docs/MUTATION.md matches what CI just measured.
+# Steps 2-3 take ~25 minutes, so they run once, on the newest release (v1.8.0); the older release (v1.7.1, what the
+# onyx-era tooling was first built with) runs step 1 and a 100-sequence differential smoke run.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: gno ${{ matrix.gno }}${{ matrix.full && ' (full)' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - gno: v1.8.0
+            sha: fc79041f4cd1a7b3ed4b316dc5ac14162eb78730
+            full: true
+          - gno: v1.7.1
+            sha: 83431a7f0261882541a8a8dcf1643e6f246bbbe5
+            full: false
+    env:
+      GNO_TAG: ${{ matrix.gno }}
+      GNO_SHA: ${{ matrix.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'   # the go directive of gno v1.7.1 and v1.8.0 go.mod
+          cache: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build gno ${{ matrix.gno }} from its tagged source (tag must resolve to the pinned commit)
+        run: scripts/ci_build_gno.sh "$GNO_TAG" "$GNO_SHA" "$RUNNER_TEMP/gno-src" >> "$GITHUB_ENV"
+
+      - name: gno test (all packages)
+        run: |
+          "$GNO" version
+          "$GNO" test -v ./p/... ./r/... 2>&1 | tee "$RUNNER_TEMP/gno-test.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          # fail closed: a run that tested nothing is not a pass
+          n=$(grep -c -- '^--- PASS' "$RUNNER_TEMP/gno-test.log")
+          echo "passed test entries: $n"
+          test "$n" -ge 30
+
+      - name: bartab-mcp offline tests (protocol, input checks; no chain)
+        run: python3 -m unittest -v mcp/test_bartab_mcp.py
+
+      - name: Differential test, smoke (100 sequences, every planted bug)
+        if: ${{ !matrix.full }}
+        run: python3 -u difftest/run.py --seed 20261205 --n 100 --chunks 1
+
+      - name: Differential test, full (1,000 sequences, every planted bug)
+        if: ${{ matrix.full }}
+        run: python3 -u difftest/run.py --seed 20261205 --n 1000
+
+      - name: Mutation run (every broken rule must be caught) and committed report up to date
+        if: ${{ matrix.full }}
+        run: |
+          python3 -u scripts/mutate.py
+          git diff --exit-code docs/MUTATION.md

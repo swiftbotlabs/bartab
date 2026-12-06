@@ -61,11 +61,21 @@ change (per-payment cap never above the daily cap, no negative values, unique pa
 
 `gno test ./p/spendpolicy` (18 unit tests, every branch and boundary, plus 4 property tests over 4,000 random orders each, plus a
 differential test: 1,000 random spend sequences, 14,192 orders, whose expected decisions and tab state after every step come from a separate
-Python reference written from the documented rules, `scripts/ref_spendpolicy.py`; it catches 10 of 10 hand-made off-by-one and order
-mutants of `Check`/`Record`) and `gno test ./r/bartab` (12 filetests: the whole story, who may call what, freeze cancels holds, tabs are
+Python reference written from the documented rules, `scripts/ref_spendpolicy.py`) and `gno test ./r/bartab` (12 filetests: the whole story, who may call what, freeze cancels holds, tabs are
 isolated, at most 20 orders wait for the owner, the front page, a closed tab's refusals on the ledger; plus gas filetests `zg_*`). Worst-case gas for a runaway agent, before and after the
 pending cap: [docs/GAS.md](docs/GAS.md).
 `python3 scripts/mutate.py` breaks 22 of these rules one at a time; each one makes a test fail ([docs/MUTATION.md](docs/MUTATION.md)).
+The realm-level differential test (`difftest/run.py`: 1,000 sequences, 27,094 calls against a separate Python model of the realm,
+0 mismatches) also replays the same sequences against 7 planted bugs and must catch every one. CI runs all of it on every push.
+
+## The MCP server (bartab-mcp)
+
+`mcp/bartab_mcp.py` gives a model three tools (order, tab status, ledger) bound to one tab. It signs only with the agent key,
+through gnokey with a password file (it never reads key material), and exposes no owner function, so a prompt-injected model
+can at worst send orders the realm then pays, holds or refuses under the owner's rules. The tab id, realm and key come from
+its environment, never from tool arguments; unknown arguments are refused; addresses, amounts and retry keys are checked and
+the memo is filtered before any gnokey call (arguments go as an argv list, never through a shell); orders are rate-limited
+(20 a minute by default); a JSON-RPC message over 1 MB is refused; a symlinked password file is refused.
 
 ## Not covered
 

@@ -1,5 +1,7 @@
 # Bar Tab
 
+[![ci](https://github.com/swiftbotlabs/bartab/actions/workflows/ci.yml/badge.svg)](https://github.com/swiftbotlabs/bartab/actions/workflows/ci.yml)
+
 **Give your AI agent a tab, not your wallet.**
 
 Bar Tab is a Gno realm that holds the coins and lets an agent's key spend them only within the rules you set. You open a
@@ -31,11 +33,22 @@ replaced is refused.
 
 ## Why a realm
 
-`p/jaekwon/allowancesender` gives a bounded spend capability and says outright that a destination allowlist and expiry
-are "out of scope … wrap this further". Session keys limit *which realms* a key may call, not *how much* or *to whom*.
-Bar Tab is that wrapper: amount, payee and time limits on a key you don't fully trust, with the owner one click away from
-cutting it off. The gnoweb page is the whole app: balances, the spend bar, payees with hold times, Approve / Reject /
-Freeze links, and the ledger.
+Gno already lets you put a budget on an agent's key. [gnomcp](https://mcp.gno.dev/), an MCP server for gno.land, proposes
+sessions with "scoped paths, a spend limit, and an expiry" that "the chain itself enforces", and `p/jaekwon/allowancesender`
+gives a bounded spend capability (leaving a destination allowlist and expiry "out of scope … wrap this further"). Those
+answer *how much may this key spend, and where*.
+
+Bar Tab is the wrapper for the rest, in a realm anyone can read:
+
+- **to whom**: a per-payee allowlist, and a new or changed payee address waits out a hold first (the invoice-fraud move);
+- **how much, how fast**: a cap per payment and per UTC day, where an order over a cap is *held for the owner's approval*
+  instead of just failing, and an approval never lifts a hard limit;
+- **stop**: one Freeze call refuses every later order and cancels the pending ones;
+- **retries**: the same idempotency key never pays twice;
+- **the record**: every decision, refusals included, on an on-chain ledger the owner reads in gnoweb.
+
+They stack: give the agent's session a small budget scoped to this realm, and let the tab decide each payment. The gnoweb
+page is the whole app: balances, the spend bar, payees with hold times, Approve / Reject / Freeze links, and the ledger.
 
 ## Packages
 
@@ -43,6 +56,11 @@ Freeze links, and the ledger.
   reason, `Record`, `Validate`. Any realm can import it to put limits on its own spending.
 - `gno.land/r/<ns>/bartab`: the realm. `OpenTab`, `TopUp`, `SetPayee`, `RemovePayee`, `SetCaps`, `Order`, `Approve`,
   `Reject`, `Freeze`, `Unfreeze`, `CloseTab`, `Render`.
+- `gno.land/r/<ns>/pocket`: a second, independent realm that imports `p/spendpolicy`, **live on the testnet** as
+  [`pocketv3`](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3) (its source imports
+  `gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3`; see [Pocket money](#pocket-money-a-second-realm-on-the-same-package)).
+- `mcp/bartab_mcp.py`: **bartab-mcp**, an MCP server so any MCP agent (Claude Code, Claude Desktop, Cursor ...) can
+  spend from a tab (see [Use it from any MCP agent](#use-it-from-any-mcp-agent-bartab-mcp)).
 
 ## Try it
 
@@ -60,30 +78,51 @@ gnokey maketx call ... -func SetPayee -args <tab id> -args brewery -args <g1 add
 gnokey maketx call ... -func Order -args <tab id> -args <payee g1> -args 400000 -args "keg" -args "order-42" <agent key>
 ```
 
+**Open a tab from the browser.** gnoweb pre-fills a function's form from its link, coins included. This link opens the
+`OpenTab` form of the live v3 realm with 1 GNOT per payment, 2.5 GNOT a day, a 1 h payee hold, no expiry and 10 GNOT to
+send; type the agent's address (edit any field) and sign the command gnoweb shows:
+
+https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3$help&func=OpenTab&perPayment=1000000&dailyCap=2500000&payeeHoldSecs=3600&expiresUnix=0&.send=10000000ugnot
+
 Or run the whole story: `scripts/demo.sh` (see the header for its variables). It opens a tab, adds two payees, and walks
 through a held new payee, a paid order, a retry, a refused stranger, an order over the cap, a swapped payee address, two
 approvals and a freeze, then prints the tab page.
 
 ## Tests
 
+Every push runs all of this in CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) with gno built from the tagged
+v1.8.0 release source (v1.7.1 too, for the plain tests and a 100-sequence differential run), so the numbers below are
+re-measured on each push, not just claimed.
+
 ```sh
-gno test ./p/spendpolicy   # 18 unit tests + 4 property tests (4,000 random orders each) + 1,000 random sequences vs a Python reference
-gno test ./r/bartab        # 12 filetests (story, who may call what, freeze, isolation, 20-pending cap, front page, closed-tab ledger), 100 random sequences vs the realm model, gas filetests (docs/GAS.md)
+gno test ./p/spendpolicy   # 18 unit tests, 4 property tests (4,000 random orders each),
+                           #   package differential test: 1,000 sequences, 14,192 orders vs scripts/ref_spendpolicy.py
+gno test ./r/bartab        # 12 scenario filetests, 1 realm differential chunk (100 sequences, 2,702 calls), 11 gas filetests
 gno test ./r/pocket        # 1 filetest: a second realm on the same policy
-python3 scripts/mutate.py  # breaks 22 rules one at a time; every one must make a test fail
+python3 difftest/run.py    # realm differential test: 1,000 sequences, 27,094 calls, 7 planted bugs (see below)
+python3 scripts/mutate.py  # mutation run: breaks 22 rules one at a time; every one must make a test fail
+python3 -m unittest mcp/test_bartab_mcp.py   # bartab-mcp offline tests (protocol, input checks)
 ```
 
 The property tests check, for any policy, balance and order: an Allow never pays from a frozen or expired tab, more than the
 balance, or a non-payee, and never passes a soft limit without approval; an approval never lifts a Deny; `Record` keeps the
 balance and the day's total right; `Check` never panics.
 
-The mutation run ([docs/MUTATION.md](docs/MUTATION.md)) breaks one rule at a time in a scratch copy: **20 of 20 broken rules
-make a test fail**. Its first run found a gap: nothing tested that Freeze cancels pending holds (a cancelled hold could be
-approved after Unfreeze). That test now exists (`z8_freeze_cancels_holds`). Security notes: [SECURITY.md](SECURITY.md).
+The mutation run ([docs/MUTATION.md](docs/MUTATION.md)) breaks one rule at a time in a scratch copy: **22 of 22 broken rules
+make a test fail**, and CI fails if the committed report differs from what it measures. Its first run found a gap: nothing
+tested that Freeze cancels pending holds (a cancelled hold could be approved after Unfreeze). That test now exists
+(`z8_freeze_cancels_holds`). Security notes: [SECURITY.md](SECURITY.md).
 
 ## Differential test
 
-`difftest/model.py` is a separate Python model of the whole realm, written from this README and the functions' doc comments:
+There are two, at two levels:
+
+| Level | Compared with | Size | Where it runs |
+|---|---|---|---|
+| Package `p/spendpolicy` (`Check`, `Record`) | `scripts/ref_spendpolicy.py`, a separate Python reference | 1,000 sequences, 14,192 orders | plain `gno test`, CI |
+| Whole realm `r/bartab` | `difftest/model.py`, a separate Python model of the realm | 1,000 sequences, 27,094 calls; 7 planted bugs | `difftest/run.py` in CI; its first 100 sequences (2,702 calls) also in plain `gno test` |
+
+The realm-level one: `difftest/model.py` is a separate Python model of the whole realm, written from this README and the functions' doc comments:
 tabs, owners, agents and strangers, payees and their hold times, the 20-order queue, retries, approvals, freeze, close and
 refunds. `difftest/gen.py` generates random call sequences aimed at the edges (amounts at each cap, at what is left of the day and
 at the balance, and one over; block times exactly at a payee's usable time, at UTC midnight and at expiry, and one second before;
@@ -103,8 +142,8 @@ GNO=/path/to/gno python3 difftest/run.py --seed 20261205 --n 1000
 The first run found one real gap between the docs and the code: an order on a closed tab was answered `deny:closed` but wrote no
 ledger line, although "every decision, refusals included" is on the ledger. Fixed in v3 (6 Dec): the refusal is written and
 counted as cut off, `z12_closed_tab_ledger` pins it (it failed on the old code), the model no longer carries the exception,
-and the run above is the full re-run on the fixed realm. The first 100 sequences are committed as `r/bartab/filetests/zd_diff_00_filetest.gno`, so plain
-`gno test ./r/bartab` runs them too.
+and the run above is the full re-run on the fixed realm. The first 100 sequences (2,702 calls) are committed as
+`r/bartab/filetests/zd_diff_00_filetest.gno`, so plain `gno test ./r/bartab` runs them too; CI runs all 1,000.
 
 ## A real AI agent on the tab
 
@@ -132,13 +171,55 @@ gnokey maketx call -pkgpath gno.land/r/<ns>/bartab -func Order -args <tab> -args
 ```
 
 and reads the answer (`allow`, `hold:<id>:<reason>`, `deny:<reason>`). `scripts/agent_run.py` is exactly that, for any
-OpenAI-compatible chat model. We have not packaged it as an MCP server yet.
+OpenAI-compatible chat model.
+
+### Use it from any MCP agent: bartab-mcp
+
+`mcp/bartab_mcp.py` is a small MCP server (stdio, Python 3.9+, standard library only, nothing to install) that gives an
+agent exactly three tools, all bound to one tab:
+
+| Tool | Does |
+|---|---|
+| `bartab_order(to, amount_ugnot, memo, retry_key)` | sends a real `Order` tx with the agent key; answers `PAID`, `HELD` (waits for the owner) or `REFUSED`, with the tx hash |
+| `bartab_tab_status()` | status, balance, spent today, caps, payees (and which are on hold), orders waiting for the owner |
+| `bartab_ledger(limit)` | the tab's on-chain ledger, newest first, refusals included |
+
+It holds only the agent key (through gnokey; it never reads key material) and has no owner tools: no Approve, Freeze or
+SetPayee, so the agent can't talk its way past the limits. The tab, realm and key come from its config, not from the model.
+It checks every argument before gnokey runs and rate-limits orders (20 a minute by default).
+
+```sh
+# Claude Code (any MCP client works the same way: a command plus env)
+claude mcp add bartab \
+  -e BARTAB_PKG=gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 -e BARTAB_TAB=<your tab> \
+  -e BARTAB_KEY=<agent key name in gnokey> -e BARTAB_PASSWORD_FILE=<file with that key's password> \
+  -e BARTAB_REMOTE=https://rpc.onyx.testnets.gno.land:443 -e BARTAB_CHAINID=onyx-1 \
+  -- python3 /path/to/bartab/mcp/bartab_mcp.py
+```
+
+For Claude Desktop or Cursor, the same goes in `mcpServers`:
+`{"bartab": {"command": "python3", "args": ["/path/to/bartab/mcp/bartab_mcp.py"], "env": {"BARTAB_PKG": "...", ...}}}`.
+
+Tested end to end against a local gnodev (`mcp/e2e_gnodev.py`, an MCP client that starts the server over stdio): an order to
+the brewery came back `PAID`, an over-cap ballad `HELD` (over the per-payment cap), a tip to a stranger `REFUSED`
+(`unknown-payee`), the retry with the same key paid nothing (balance 0.96 GNOT), and the ledger showed all three. Bad
+addresses, negative or boolean amounts, odd retry keys, an extra `tab` argument, an owner tool name, broken JSON and a 1 MB
+message were refused before any transaction. The official MCP Python SDK client (`mcp` 2.3.0) initialises it, lists the
+three tools and calls them. Not yet run against the testnet realm.
+
+Already using [gnomcp](https://mcp.gno.dev/)? Its `gno_call` can call `Order` within a session's budget; bartab-mcp is the
+narrower option, an agent that can do nothing but order from its tab.
 
 ## Pocket money: a second realm on the same package
 
 `r/pocket` is an independent realm that imports `p/spendpolicy`: an owner funds several spenders (bots or people), each with
 its own per-payment and daily limits, paying from the owner's shop list. No queue: an order the policy would hold is answered
-"ask the owner". It exists to show the policy is reusable as-is.
+"ask the owner". It shows the policy is reusable as-is, and it is deployed: **live on the testnet at
+https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3**. Its source
+([pocket.gno](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3$source&file=pocket.gno)) imports
+`gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3` (deployed 6 Dec, block 1661305, by `SUFFIX=v3 scripts/deploy.sh`).
+Any realm can do the same: `import sp "gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3"`, keep an `sp.Policy` and an
+`sp.State`, call `sp.Check` before you pay and `sp.Record` after.
 
 ## Limits
 
