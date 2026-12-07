@@ -6,8 +6,9 @@ Tools (all scoped to the one tab and realm in the config below):
                                                        The realm answers paid / held for the owner / refused.
   bartab_tab_status()                              ->  balance, spent today, caps, payees, orders waiting for the owner
   bartab_ledger(limit)                             ->  the tab's on-chain ledger, newest first (refusals included)
-  bartab_quote(buy_token, fee_tier, amount_in)     ->  the Gnoswap router's own on-chain quote (read only)
-  bartab_swap(buy_token, fee_tier, amount_in, min_out, memo, retry_key)
+  bartab_quote(buy_token, fee_tier, amount_in[, via_token, via_fee_tier])
+                                                   ->  the Gnoswap router's own on-chain quote (read only)
+  bartab_swap(buy_token, fee_tier, amount_in, min_out, memo, retry_key[, via_token, via_fee_tier])
                                                    ->  on a token tab: sends a real `SwapOrder` tx. The realm checks the
                                                        same rules as a payment plus the owner's swap list and a floor under
                                                        the router's quote; what is bought goes to the OWNER, not the agent.
@@ -29,7 +30,7 @@ Config (environment):
 """
 import json, os, re, stat, subprocess, sys, time
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_LINE = 1 << 20  # 1 MiB per JSON-RPC message
 
@@ -119,13 +120,15 @@ TOOLS = [
     {
         "name": "bartab_quote",
         "description": "Ask the Gnoswap router (on-chain, read only) how much of buy_token you would get for amount_in of your "
-                       "tab's token through the pool with fee_tier. Use it to set min_out for bartab_swap.",
+                       "tab's token through the pool with fee_tier (or through two pools via via_token). Use it to set min_out for bartab_swap.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "buy_token": {"type": "string", "description": "registry key of the token to buy, e.g. gno.land/r/gnoswap/gns.GNS"},
                 "fee_tier": {"type": "integer", "enum": list(FEE_TIERS)},
                 "amount_in": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+                "via_token": {"type": "string", "description": "optional: route through this token (two pools), e.g. gno.land/r/gnoland/wugnot.wugnot"},
+                "via_fee_tier": {"type": "integer", "enum": list(FEE_TIERS), "description": "fee tier of the second pool (default: fee_tier)"},
             },
             "required": ["buy_token", "fee_tier", "amount_in"],
             "additionalProperties": False,
@@ -137,7 +140,8 @@ TOOLS = [
             "On a token tab, buy buy_token on Gnoswap with exactly amount_in of the tab's token, receiving at least min_out. "
             "The realm checks it like a payment to the router (caps, daily cap, payee hold, Freeze) plus the owner's swap list, "
             "and refuses a min_out lower than the router's own quote minus the owner's slippage limit. What is bought goes "
-            "straight to the tab's OWNER. Answers PAID, HELD or REFUSED, like bartab_order. Same retry_key = same swap."),
+            "straight to the tab's OWNER. Answers PAID, HELD or REFUSED, like bartab_order. Same retry_key = same swap. "
+            "With via_token it routes through two pools (e.g. GNS -> wugnot -> tUSD); quote the same route first."),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -147,6 +151,8 @@ TOOLS = [
                 "min_out": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
                 "memo": {"type": "string", "maxLength": 40},
                 "retry_key": {"type": "string", "maxLength": 64},
+                "via_token": {"type": "string", "description": "optional: route through this token (two pools), e.g. gno.land/r/gnoland/wugnot.wugnot"},
+                "via_fee_tier": {"type": "integer", "enum": list(FEE_TIERS), "description": "fee tier of the second pool (default: fee_tier)"},
             },
             "required": ["buy_token", "fee_tier", "amount_in", "min_out", "memo", "retry_key"],
             "additionalProperties": False,
@@ -207,13 +213,13 @@ class BarTab:
         res = {
             "tab": int(self.c["BARTAB_TAB"]), "realm": self.c["BARTAB_PKG"],
             "status": head.group(1).strip() if head else "unknown",
-            "unit": rows.get("Unit", "GNOT (ugnot)"), "balance": rows.get("Balance", "?"), "spent_today": strip_bar(next((v for k, v in rows.items() if k.startswith("Spent today")), "?")),
-            "per_payment": rows.get("Per payment", "?"), "payee_hold": rows.get("Payee hold", "?"),
+            "unit": unit_key(rows.get("Unit", "")), "unit_shown_as": strip_links(rows.get("Unit", "GNOT (ugnot)")).replace("`", ""), "balance": rows.get("Balance", "?"), "spent_today": strip_bar(next((v for k, v in rows.items() if k.startswith("Spent today")), "?")),
+            "per_payment": rows.get("Per payment", "?"), "payee_hold": strip_links(rows.get("Payee hold", "?")).replace(" · change", ""),
             "expires": rows.get("Expires", "?"),
             "payees": [{"name": n, "address": a, "usable": u} for n, a, u in payees],
             "waiting_for_owner": [strip_links(w) for w in waiting],
             "swaps_allowed": [{"buy_token": k, "max_slip_bps": int(v)} for k, v in
-                              re.findall(r"^\| (gno\.land/\S+) \| (\d+) bps \|$", sec.get("Swaps the agent may order", ""), re.M)],
+                              re.findall(r"^\| \S+ `(gno\.land/\S+)` \| (\d+) bps \([\d.]+%\) \|$", sec.get("Swaps the agent may order", ""), re.M)],
         }
         return res
 
@@ -256,7 +262,22 @@ class BarTab:
             raise ToolError("this tab holds GNOT: swaps need a token tab")
         return unit
 
-    def quote(self, buy, fee, amount):
+    @staticmethod
+    def _route(sell, buy, fee, via, via_fee):
+        """The Gnoswap route string: one pool (sell:buy:fee), or two through `via` (sell:via:fee*POOL*via:buy:via_fee)."""
+        if via in (None, ""):
+            if via_fee not in (None, ""):
+                raise ToolError("'via_fee_tier' needs 'via_token'")
+            return f"{sell}:{buy}:{fee}"
+        if not isinstance(via, str) or not TOKEN_RE.fullmatch(via) or via in (sell, buy):
+            raise ToolError("'via_token' must be a third registry key, e.g. gno.land/r/gnoland/wugnot.wugnot")
+        if via_fee in (None, ""):
+            via_fee = fee
+        if via_fee not in FEE_TIERS:
+            raise ToolError("'via_fee_tier' must be 100, 500, 3000 or 10000")
+        return f"{sell}:{via}:{fee}*POOL*{via}:{buy}:{via_fee}"
+
+    def quote(self, buy, fee, amount, via=None, via_fee=None):
         if not isinstance(buy, str) or not TOKEN_RE.fullmatch(buy):
             raise ToolError("'buy_token' must be a registry key like gno.land/r/gnoswap/gns.GNS")
         if fee not in FEE_TIERS:
@@ -264,14 +285,18 @@ class BarTab:
         if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1 or amount > 2 ** 63 - 1:
             raise ToolError("'amount_in' must be a positive integer")
         sell = self._token_tab()
-        expr = f'{ROUTER}.DrySwapRoute("{sell}","{buy}","{amount}","EXACT_IN","{sell}:{buy}:{fee}","100","1")'
+        route = self._route(sell, buy, fee, via, via_fee)
+        expr = f'{ROUTER}.DrySwapRoute("{sell}","{buy}","{amount}","EXACT_IN","{route}","100","1")'
         rc, out = self._gnokey(["query", "vm/qeval", "-data", expr, "-remote", self.c["BARTAB_REMOTE"]], timeout=30)
         vals = re.findall(r'\("(\d+)" string\)', out)
         if rc != 0 or len(vals) < 2:
             raise ToolError("no quote from the router: " + last_line(out))
-        return {"sell_token": sell, "buy_token": buy, "fee_tier": fee, "amount_in": int(vals[0]), "quote_out": int(vals[1])}
+        res = {"sell_token": sell, "buy_token": buy, "fee_tier": fee, "amount_in": int(vals[0]), "quote_out": int(vals[1])}
+        if via:
+            res["route"] = route
+        return res
 
-    def swap(self, buy, fee, amount, min_out, memo, key):
+    def swap(self, buy, fee, amount, min_out, memo, key, via=None, via_fee=None):
         if not isinstance(buy, str) or not TOKEN_RE.fullmatch(buy):
             raise ToolError("'buy_token' must be a registry key like gno.land/r/gnoswap/gns.GNS")
         if fee not in FEE_TIERS:
@@ -280,6 +305,7 @@ class BarTab:
             if isinstance(v, bool) or not isinstance(v, int) or v < 1 or v > 2 ** 63 - 1:
                 raise ToolError(f"'{name}' must be a positive integer")
         memo = re.sub(r"[^\w .,:#/-]", "", str(memo))[:40]
+        route = self._route("SELL", buy, fee, via, via_fee)  # validate before the rate limit; the real sell token is read below
         key = str(key)
         if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", key):
             raise ToolError("'retry_key' must be 1-64 characters of letters, digits, _ . : -")
@@ -288,8 +314,12 @@ class BarTab:
         if len(self.order_times) >= self.c["RATE"]:
             raise ToolError(f"rate limit: at most {self.c['RATE']} orders a minute from this server")
         self.order_times.append(now)
-        args = ["maketx", "call", "-pkgpath", self.c["BARTAB_PKG"], "-func", "SwapOrder",
-                "-args", self.c["BARTAB_TAB"], "-args", buy, "-args", str(fee), "-args", str(amount), "-args", str(min_out),
+        if via:
+            route = self._route(self._token_tab(), buy, fee, via, via_fee)
+            call = ["-func", "SwapRouteOrder", "-args", self.c["BARTAB_TAB"], "-args", buy, "-args", route]
+        else:
+            call = ["-func", "SwapOrder", "-args", self.c["BARTAB_TAB"], "-args", buy, "-args", str(fee)]
+        args = ["maketx", "call", "-pkgpath", self.c["BARTAB_PKG"], *call, "-args", str(amount), "-args", str(min_out),
                 "-args", memo, "-args", key,
                 "-gas-fee", self.c["SWAP_GAS_FEE"], "-gas-wanted", self.c["SWAP_GAS_WANTED"], "-broadcast",
                 "-chainid", self.c["BARTAB_CHAINID"], "-remote", self.c["BARTAB_REMOTE"], self.c["BARTAB_KEY"]]
@@ -340,6 +370,12 @@ def strip_bar(s):
     return re.sub(r"\s*`[^`]*`\s*$", "", s).strip()
 
 
+def unit_key(unit_row):
+    """The tab's token key from its Unit row ("GNS · `gno.land/r/gnoswap/gns.GNS` · 6 decimals"), or "GNOT (ugnot)"."""
+    m = TOKEN_RE.search(unit_row or "")
+    return m.group(0) if m else "GNOT (ugnot)"
+
+
 def last_line(out):
     lines = [ln for ln in out.strip().splitlines() if ln.strip()]
     return (lines[-1] if lines else "no output")[:300]
@@ -386,16 +422,16 @@ def handle(msg, bt):
                     raise ToolError("'limit' must be an integer from 1 to 20")
                 res = bt.ledger(lim)
             elif name == "bartab_quote":
-                extra = set(a) - {"buy_token", "fee_tier", "amount_in"}
+                extra = set(a) - {"buy_token", "fee_tier", "amount_in", "via_token", "via_fee_tier"}
                 if extra:
                     raise ToolError("unknown arguments: " + ", ".join(sorted(extra)))
-                res = bt.quote(a.get("buy_token"), a.get("fee_tier"), a.get("amount_in"))
+                res = bt.quote(a.get("buy_token"), a.get("fee_tier"), a.get("amount_in"), a.get("via_token"), a.get("via_fee_tier"))
             elif name == "bartab_swap":
-                extra = set(a) - {"buy_token", "fee_tier", "amount_in", "min_out", "memo", "retry_key"}
+                extra = set(a) - {"buy_token", "fee_tier", "amount_in", "min_out", "memo", "retry_key", "via_token", "via_fee_tier"}
                 if extra:
                     raise ToolError("unknown arguments: " + ", ".join(sorted(extra)))
                 res = bt.swap(a.get("buy_token"), a.get("fee_tier"), a.get("amount_in"), a.get("min_out"),
-                              a.get("memo", ""), a.get("retry_key", ""))
+                              a.get("memo", ""), a.get("retry_key", ""), a.get("via_token"), a.get("via_fee_tier"))
             else:
                 return err(mid, -32602, f"unknown tool: {str(name)[:64]}")
         except ToolError as e:

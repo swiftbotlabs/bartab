@@ -77,12 +77,12 @@ func main(cur realm) {
 	println(bartab.SwapOrder(cross(cur), gid, MGNS, 3000, 100_000, 416_000, "", ""))
 
 	page := bartab.Render("tab/1")
-	for _, want := range []string{"| Unit | gno.land/r/gnoland/wugnot.wugnot |", "| Balance | 1600000 wugnot |", "## Swaps the agent may order",
-		"| gno.land/r/gnoswap/router/vmock.MGNS | 50 bps |", "got 1668800 MGNS → owner", "refused: tab frozen"} {
+	for _, want := range []string{"| Unit | wugnot, wrapped GNOT: amounts are shown in GNOT (1 GNOT = 1,000,000 wugnot) · `gno.land/r/gnoland/wugnot.wugnot` |", "| Balance | 1.6 GNOT (wugnot) |", "## Swaps the agent may order",
+		"| MGNS `gno.land/r/gnoswap/router/vmock.MGNS` | 50 bps (0.5%) |", "got 1.6688 MGNS → owner", "refused: tab frozen"} {
 		println(strings.Contains(page, want), want)
 	}
 	home := bartab.Render("")
-	println(strings.Contains(home, "| 2 | 1 | 1 | 1 | 2 | 0 GNOT |"), strings.Contains(home, "Paid out of wugnot tabs (payments and swaps): 400000 wugnot"))
+	println(strings.Contains(home, "| 2 | 1 | 1 | 1 | 2 | 0 GNOT |"), strings.Contains(home, "Paid out of wugnot tabs (payments and swaps): 0.4 GNOT (wugnot)"))
 }
 
 // Output:
@@ -91,10 +91,10 @@ func main(cur realm) {
 // owner MGNS 1668800 tab 1600000 allowance 0
 // deny:frozen
 // deny:not-a-token-tab
-// true | Unit | gno.land/r/gnoland/wugnot.wugnot |
-// true | Balance | 1600000 wugnot |
+// true | Unit | wugnot, wrapped GNOT: amounts are shown in GNOT (1 GNOT = 1,000,000 wugnot) · `gno.land/r/gnoland/wugnot.wugnot` |
+// true | Balance | 1.6 GNOT (wugnot) |
 // true ## Swaps the agent may order
-// true | gno.land/r/gnoswap/router/vmock.MGNS | 50 bps |
-// true got 1668800 MGNS → owner
+// true | MGNS `gno.land/r/gnoswap/router/vmock.MGNS` | 50 bps (0.5%) |
+// true got 1.6688 MGNS → owner
 // true refused: tab frozen
 // true true

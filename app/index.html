@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://rpc.onyx.testnets.gno.land; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#121314">
+<title>Bar Tab</title>
+<meta name="description" content="Watch and run your agent's spending tab on gno.land: holds waiting for you, caps, payees and the ledger.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23121314'/%3E%3Cpath d='M9 7h14v18l-2.3-1.6L18.3 25 16 23.4 13.7 25l-2.4-1.6L9 25z' fill='%23f3efe4'/%3E%3Cpath d='M12 12h8M12 16h8M12 20h5' stroke='%23121314' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <span class="brand-name">Bar Tab</span>
+    <span class="net" title="gno.land testnet">onyx-1</span>
+  </div>
+  <div class="wallet" id="wallet"></div>
+</header>
+
+<main id="main">
+  <div class="banner" id="banner" role="status" aria-live="polite" hidden></div>
+
+  <nav class="tabnav" id="tabnav" aria-label="Tabs"></nav>
+
+  <div class="layout">
+    <section class="receipt" id="receipt" aria-labelledby="tab-title">
+      <div class="loading" id="loading">Reading the tab…</div>
+    </section>
+    <aside class="side" id="side"></aside>
+  </div>
+
+  <section class="card open-card" id="open-tab" aria-labelledby="open-title"></section>
+
+  <footer class="foot">
+    <p>Reads come straight from the chain (<span class="mono">rpc.onyx.testnets.gno.land</span>). Actions are signed in your
+      Adena wallet, or copied as a gnokey command for your own terminal. This page never asks for a key or a seed phrase.</p>
+    <p id="realm-line" class="mono small"></p>
+  </footer>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

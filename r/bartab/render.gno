@@ -77,7 +77,7 @@ func renderHome() string {
 	b.WriteString("| Tabs open | Orders served, all tabs | of them swaps | Orders held | Orders cut off | Paid out of GNOT tabs |\n|---:|---:|---:|---:|---:|---:|\n")
 	b.WriteString("| " + strconv.Itoa(open) + " | " + strconv.Itoa(served) + " | " + strconv.Itoa(swaps) + " | " + strconv.Itoa(held) + " | " + strconv.Itoa(cut) + " | " + gnot(paid) + " |\n\n")
 	for _, k := range tokenOrder {
-		b.WriteString("Paid out of " + symbol(k) + " tabs (payments and swaps): " + amountIn(k, tokenPaid[k]) + "\n\n")
+		b.WriteString("Paid out of " + symbol(k) + " tabs (payments and swaps): " + units(k, tokenPaid[k]) + "\n\n")
 	}
 	if len(tabs) > 0 {
 		b.WriteString("## Tabs\n\n")
@@ -101,8 +101,13 @@ func renderTab(t *Tab) string {
 	b.WriteString("| Owner | `" + t.Owner.String() + "` |\n")
 	b.WriteString("| Agent | `" + t.Agent.String() + "` |\n")
 	unit := "GNOT (ugnot)"
-	if t.Token != "" {
-		unit = t.Token
+	if t.Token == wugnotKey {
+		unit = "wugnot, wrapped GNOT: amounts are shown in GNOT (1 GNOT = 1,000,000 wugnot) · `" + t.Token + "`"
+	} else if t.Token != "" {
+		unit = symbol(t.Token) + " · `" + t.Token + "`"
+		if tok := grc20reg.Get(t.Token); tok != nil {
+			unit += " · " + strconv.Itoa(tok.GetDecimals()) + " decimals"
+		}
 	}
 	b.WriteString("| Unit | " + unit + " |\n")
 	b.WriteString("| Balance | " + money(t, t.State.Balance) + " |\n")
@@ -112,7 +117,11 @@ func renderTab(t *Tab) string {
 	}
 	b.WriteString("| Spent today (UTC day " + utcDay() + ", resets at 00:00 UTC) | " + money(t, spent) + " of " + money(t, t.Policy.DailyCap) + " " + bar(spent, t.Policy.DailyCap) + " |\n")
 	b.WriteString("| Per payment | up to " + money(t, t.Policy.PerPayment) + " without approval |\n")
-	b.WriteString("| Payee hold | " + strconv.FormatInt(t.Policy.PayeeHoldSecs, 10) + " s |\n")
+	hold := duration(t.Policy.PayeeHoldSecs) + " before a new or changed payee address can be paid without you"
+	if !t.Closed {
+		hold += " · [change](" + self.Call("SetPayeeHold", "tabID", id) + ")"
+	}
+	b.WriteString("| Payee hold | " + hold + " |\n")
 	exp := "never"
 	if t.Policy.ExpiresAt > 0 {
 		exp = when(t.Policy.ExpiresAt)
@@ -154,8 +163,8 @@ func renderTab(t *Tab) string {
 			b.WriteString("None: every swap order is refused until you allow a token.\n\n")
 		} else {
 			b.WriteString("| Buys | Minimum may be under the router's quote by at most |\n|---|---|\n")
-			for k, v := range t.SwapOuts {
-				b.WriteString("| " + k + " | " + strconv.FormatInt(v, 10) + " bps |\n")
+			for _, k := range swapKeys(t) {
+				b.WriteString("| " + symbol(k) + " `" + k + "` | " + strconv.FormatInt(t.SwapOuts[k], 10) + " bps (" + pct(t.SwapOuts[k]) + ") |\n")
 			}
 			b.WriteString("\nSwaps also need the router `" + routerAddr.String() + "` as a payee; what is bought goes to the owner.\n\n")
 		}
@@ -169,7 +178,7 @@ func renderTab(t *Tab) string {
 			hid := strconv.Itoa(h.ID)
 			to := who(h.Payee, h.To)
 			if h.Kind == "swap" {
-				to = "swap for " + symbol(h.OutToken) + " (min " + strconv.FormatInt(h.MinOut, 10) + ")"
+				to = "swap for " + symbol(h.OutToken) + via(h.Route) + " (min " + units(h.OutToken, h.MinOut) + ")"
 			}
 			b.WriteString("| " + hid + " | " + to + " | " + money(t, h.Amount) + " | " + strings.TrimPrefix(outcome("hold:"+h.Reason), "⏸ held: ") + " | [Approve](" +
 				self.Call("Approve", "tabID", id, "holdID", hid) + ") · [Reject](" + self.Call("Reject", "tabID", id, "holdID", hid) + ") |\n")
@@ -285,11 +294,15 @@ func money(t *Tab, u int64) string {
 	if t.Token == "" {
 		return gnot(u)
 	}
-	return amountIn(t.Token, u)
+	return units(t.Token, u)
 }
 
-// amountIn formats base units of a registered token with its decimals and symbol.
-func amountIn(key string, u int64) string {
+// units formats base units of a registered token with its decimals and symbol: 4172117 GNS units -> "4.172117 GNS".
+// wugnot declares 0 decimals but is GNOT wrapped 1:1 (1 wugnot = 1 ugnot), so it is shown in GNOT: "2.5 GNOT (wugnot)".
+func units(key string, u int64) string {
+	if key == wugnotKey {
+		return strings.TrimSuffix(gnot(u), " GNOT") + " GNOT (wugnot)"
+	}
 	tok := grc20reg.Get(key)
 	if tok == nil {
 		return strconv.FormatInt(u, 10) + " " + symbol(key)
@@ -340,4 +353,144 @@ func utcDay() string { return time.Now().UTC().Format("2006-01-02") }
 
 func esc(s string) string {
 	return strings.NewReplacer("|", "\\|", "\n", " ", "[", "\\[", "]", "\\]", "<", "&lt;").Replace(s)
+}
+
+const wugnotKey = "gno.land/r/gnoland/wugnot.wugnot"
+
+// duration: 86400 -> "24 h", 90 -> "90 s", 5400 -> "90 min".
+func duration(s int64) string {
+	switch {
+	case s == 0:
+		return "none"
+	case s%3600 == 0:
+		return strconv.FormatInt(s/3600, 10) + " h"
+	case s%60 == 0 && s >= 600:
+		return strconv.FormatInt(s/60, 10) + " min"
+	}
+	return strconv.FormatInt(s, 10) + " s"
+}
+
+// pct: 100 bps -> "1%", 25 -> "0.25%".
+func pct(bps int64) string {
+	w, f := strconv.FormatInt(bps/100, 10), bps%100
+	if f == 0 {
+		return w + "%"
+	}
+	fs := strconv.FormatInt(f+100, 10)[1:]
+	return w + "." + strings.TrimRight(fs, "0") + "%"
+}
+
+// swapKeys lists a tab's swap tokens sorted, so the page and TabInfo never reorder between renders.
+func swapKeys(t *Tab) []string {
+	var ks []string
+	for k := range t.SwapOuts {
+		i := len(ks)
+		ks = append(ks, k)
+		for i > 0 && ks[i-1] > k {
+			ks[i] = ks[i-1]
+			i--
+		}
+		ks[i] = k
+	}
+	return ks
+}
+
+// ---------- TabInfo: the same tab as JSON, for apps (the owner web app reads it with vm/qeval)
+
+// TabInfo returns one tab as JSON: settings, payees, swap list, the holds waiting for the owner and the newest 20 ledger
+// lines (newest first). Amounts are integer base units of the tab's token; "decimals" says how to show them.
+func TabInfo(tabID int) string {
+	t := getTab(tabID)
+	sym, dec := "GNOT", 6
+	if t.Token == wugnotKey {
+		sym = "wugnot"
+	} else if t.Token != "" {
+		sym = symbol(t.Token)
+		if tok := grc20reg.Get(t.Token); tok != nil {
+			sym, dec = tok.GetSymbol(), tok.GetDecimals()
+		}
+	}
+	n := time.Now().Unix()
+	spent := int64(0)
+	if t.State.SpentDay == n/86400 {
+		spent = t.State.SpentToday
+	}
+	var b strings.Builder
+	b.WriteString("{" + jn("id", int64(t.ID)) + "," + js("owner", t.Owner.String()) + "," + js("agent", t.Agent.String()) + "," +
+		js("token", t.Token) + "," + js("symbol", sym) + "," + jn("decimals", int64(dec)) + "," + jn("balance", t.State.Balance) + "," +
+		jn("spentToday", spent) + "," + jn("dailyCap", t.Policy.DailyCap) + "," + jn("perPayment", t.Policy.PerPayment) + "," +
+		jn("payeeHoldSecs", t.Policy.PayeeHoldSecs) + "," + jn("expiresAt", t.Policy.ExpiresAt) + "," +
+		jb("frozen", t.State.Frozen) + "," + jb("closed", t.Closed) + "," + jn("now", n) + `,"payees":[`)
+	for i, p := range t.Policy.Payees {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString("{" + js("name", p.Name) + "," + js("addr", p.Addr.String()) + "," + jn("usableAt", p.UsableAt) + "}")
+	}
+	b.WriteString(`],"swapOuts":[`)
+	for i, k := range swapKeys(t) {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		d := 0
+		if tok := grc20reg.Get(k); tok != nil {
+			d = tok.GetDecimals()
+		}
+		b.WriteString("{" + js("token", k) + "," + js("symbol", symbol(k)) + "," + jn("decimals", int64(d)) + "," + jn("maxSlipBps", t.SwapOuts[k]) + "}")
+	}
+	b.WriteString(`],"pending":[`)
+	for i, pid := range t.Pending {
+		h := t.Holds[pid-1]
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString("{" + jn("id", int64(h.ID)) + "," + js("kind", h.Kind) + "," + js("to", h.To.String()) + "," + js("payee", h.Payee) + "," +
+			jn("amount", h.Amount) + "," + js("outToken", h.OutToken) + "," + js("route", h.Route) + "," + jn("minOut", h.MinOut) + "," +
+			js("reason", h.Reason) + "," + js("memo", h.Memo) + "," + jn("created", h.Created) + "}")
+	}
+	b.WriteString(`],"ledger":[`)
+	for i := len(t.Ledger) - 1; i >= 0 && i >= len(t.Ledger)-20; i-- {
+		e := t.Ledger[i]
+		if i < len(t.Ledger)-1 {
+			b.WriteString(",")
+		}
+		b.WriteString("{" + jn("seq", int64(e.Seq)) + "," + jn("time", e.Time) + "," + js("actor", e.Actor.String()) + "," + js("action", e.Action) + "," +
+			jn("amount", e.Amount) + "," + js("to", e.To.String()) + "," + js("payee", e.Payee) + "," + js("decision", e.Decision) + "," + js("note", e.Note) + "}")
+	}
+	b.WriteString("]}")
+	return b.String()
+}
+
+func jn(k string, v int64) string { return `"` + k + `":` + strconv.FormatInt(v, 10) }
+
+func jb(k string, v bool) string {
+	if v {
+		return `"` + k + `":true`
+	}
+	return `"` + k + `":false`
+}
+
+func js(k, v string) string { return `"` + k + `":` + jsonStr(v) }
+
+// jsonStr quotes s as a JSON string: quotes, backslashes and control characters escaped, everything else as is.
+func jsonStr(s string) string {
+	const hex = "0123456789abcdef"
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '"' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c < 0x20 || c == 0x7f:
+			b.WriteString("\\u00")
+			b.WriteByte(hex[c>>4])
+			b.WriteByte(hex[c&15])
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }

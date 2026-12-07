@@ -45,10 +45,17 @@ MUTANTS = [  # (id, rule, file, original, mutated)
      "\tt.State = sp.Record(t.State, spent, now())\n", "\n"),
     ("M28", "a plain order can't pay the router (it would just lose the tokens)", RT, "if to == routerAddr && !t.Closed {", "if false {"),
     ("M29", "approving a held swap re-checks the swap list and the quote", RT,
-     "if g := t.swapGuard(h.OutToken, h.Fee, h.Amount, h.MinOut); g != \"\" {", "if g := \"\"; g != \"\" {"),
+     "if g := t.swapGuard(h.OutToken, h.Route, h.Amount, h.MinOut); g != \"\" {", "if g := \"\"; g != \"\" {"),
     ("M30", "only the tab's agent can order a swap", RT, "if t.Agent != caller {", "if false {"),
     ("M31", "a swap retry with the same key never swaps twice", RT, "if prev, seen := t.Idem[idemKey]; seen {",
      "if prev, seen := t.Idem[idemKey]; seen && false {"),
+    ("M32", "a swap route starts at the tab's own token", RT, "(i == 0 && p[0] != in) ||", "(false && i == 0) ||"),
+    ("M33", "a swap route ends at the token bought (the one on the swap list)", RT, "if h[len(h)-1][1] != out {", "if false {"),
+    ("M34", "each pool of a route feeds the next", RT, "(i > 0 && p[0] != h[i-1][1])", "(false && i > 0)"),
+    ("M35", "a route has at most 3 pools", RT, "if len(segs) > maxHops {", "if false {"),
+    ("M36", "a multi-pool route runs through the router's multi-pool swap", RT, "if singleFee(path) != 0 {", "if true {"),
+    ("M37", "the payee hold is at most 30 days", RT, "if secs < 0 || secs > maxHoldSec {", "if secs < 0 {"),
+    ("M38", "TabInfo escapes quotes in strings from the chain", "r/bartab/render.gno", "case c == '\"' || c == '\\\\':", "case false:"),
 ]
 
 def run_tests(d):

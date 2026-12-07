@@ -2,7 +2,19 @@
 
 All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2026).
 
-## Unreleased: v4 (deploys as bartabv4)
+## v5 (deploys as bartabv5)
+- **Multi-pool swaps**: `SwapRouteOrder` buys through up to 3 Gnoswap pools (e.g. GNS -> wugnot -> tUSD) with the router's
+  `ExactInSwapRoute`. The route must start at the tab's token, chain each pool into the next and end at a token on the swap
+  list; the floor is the router's quote of the whole route. Same policy as a one-pool swap.
+- **Configurable payee hold**: `SetPayeeHold` (owner, 0 to 30 days) for payees added or changed from then on; an address
+  already waiting keeps its own time.
+- **Human units**: every amount on the pages and in new ledger notes is shown with the token's decimals (4.172117 GNS);
+  wugnot (0 decimals on chain, 1:1 with ugnot) is shown in GNOT.
+- **`TabInfo(tab)`**: the tab as JSON for apps. **Owner web app** (`app/`): reads it over the RPC, signs in Adena.
+- bartab-mcp 0.3: `via_token` / `via_fee_tier` on quote and swap. SECURITY.md: a threat model table (attack, rule, test).
+- Tests: 18 scenario filetests (z16 routes + payee hold + TabInfo, z17/z18 hold limits); mutation run 38 of 38.
+
+## v4 (deploys as bartabv4)
 - **Token tabs**: `OpenTokenTab` / `TopUpToken` open and fund a tab with any GRC20 token in `gno.land/r/nt/grc20reg`
   (wugnot, GNS, ...); payments, refunds and closing move the token through the registry as the realm. Caps are in the
   token's base units; the pages show the unit.

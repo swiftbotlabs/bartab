@@ -131,8 +131,8 @@ class T(unittest.TestCase):
         self.assertEqual(codes, [-32700, -32600, 7])
 
     def test_swap_and_quote(self):
-        tok_page = PAGE.replace("| Balance | 0.96 GNOT |", "| Unit | gno.land/r/gnoland/wugnot.wugnot |\n| Balance | 2500000 wugnot |")
-        tok_page += "\n## Swaps the agent may order\n\n| Buys | x |\n|---|---|\n| gno.land/r/gnoswap/gns.GNS | 100 bps |\n"
+        tok_page = PAGE.replace("| Balance | 0.96 GNOT |", "| Unit | wugnot, wrapped GNOT: amounts are shown in GNOT (1 GNOT = 1,000,000 wugnot) · `gno.land/r/gnoland/wugnot.wugnot` |\n| Balance | 2.5 GNOT (wugnot) |")
+        tok_page += "\n## Swaps the agent may order\n\n| Buys | x |\n|---|---|\n| GNS `gno.land/r/gnoswap/gns.GNS` | 100 bps (1%) |\n"
         GNS = "gno.land/r/gnoswap/gns.GNS"
         # quote: one render (unit check), then the router's DrySwapRoute through vm/qeval
         outs = iter([tok_page, '("500000" string)\n("2086000" string)\n(undefined)\n'])
@@ -167,6 +167,36 @@ class T(unittest.TestCase):
         for bad in ({"buy_token": "GNS"}, {"fee_tier": 42}, {"amount_in": 0}, {"min_out": -1}, {"retry_key": "a b"}, {"extra": 1}):
             b, f = bt('("allow" string)')
             args = dict({"buy_token": GNS, "fee_tier": 3000, "amount_in": 5, "min_out": 5, "memo": "", "retry_key": "k"}, **bad)
+            self.assertTrue(call(b, "bartab_swap", args)["isError"], bad)
+            self.assertEqual(f.calls, [], bad)
+
+    def test_route_swap(self):
+        """via_token: two pools (GNS -> wugnot -> tUSD), quoted and ordered with SwapRouteOrder and the same route string."""
+        GNS, WUG = "gno.land/r/gnoswap/gns.GNS", "gno.land/r/gnoland/wugnot.wugnot"
+        TUSD = "gno.land/r/g14czcnuxrsl9erkuwzh406rc73629rg7swqymqs/tusd.tUSD"
+        gns_page = PAGE.replace("| Balance | 0.96 GNOT |", "| Unit | GNS · `" + GNS + "` · 6 decimals |\n| Balance | 10.428515 GNS |")
+        route = f"{GNS}:{WUG}:3000*POOL*{WUG}:{TUSD}:500"
+        outs = iter([gns_page, '("1000000" string)\n("236361" string)\n(undefined)\n', gns_page, '("allow" string)\nTX HASH: r1\n'])
+        calls = []
+        def seq(cmd, **kw):
+            calls.append(cmd)
+            return type("P", (), {"returncode": 0, "stdout": next(outs).encode(), "stderr": b""})()
+        b = m.BarTab(m.load_config(CFG), runner=seq)
+        r = call(b, "bartab_quote", {"buy_token": TUSD, "fee_tier": 3000, "amount_in": 1000000, "via_token": WUG, "via_fee_tier": 500})
+        self.assertFalse(r["isError"], r)
+        self.assertEqual(r["structuredContent"]["quote_out"], 236361)
+        self.assertEqual(r["structuredContent"]["route"], route)
+        self.assertIn(f'"EXACT_IN","{route}","100","1")', calls[1][4])
+        r = call(b, "bartab_swap", {"buy_token": TUSD, "fee_tier": 3000, "amount_in": 1000000, "min_out": 234000, "memo": "pay",
+                                    "retry_key": "r1", "via_token": WUG, "via_fee_tier": 500})
+        self.assertEqual(r["structuredContent"]["outcome"], "PAID")
+        cmd = calls[3]
+        self.assertEqual(cmd[cmd.index("-func") + 1], "SwapRouteOrder")
+        self.assertEqual([cmd[i + 1] for i, x in enumerate(cmd) if x == "-args"], ["2", TUSD, route, "1000000", "234000", "pay", "r1"])
+        # a bad via never reaches gnokey: the tab's own token, the token bought, junk, a via fee without a via token
+        for bad in ({"via_token": TUSD}, {"via_token": "wugnot"}, {"via_fee_tier": 500}, {"via_token": WUG, "via_fee_tier": 7}):
+            b, f = bt('("allow" string)')
+            args = dict({"buy_token": TUSD, "fee_tier": 3000, "amount_in": 5, "min_out": 5, "memo": "", "retry_key": "k"}, **bad)
             self.assertTrue(call(b, "bartab_swap", args)["isError"], bad)
             self.assertEqual(f.calls, [], bad)
 

@@ -17,6 +17,7 @@ import (
 	"chain/runtime"
 	"chain/runtime/unsafe"
 	"strconv"
+	"strings"
 	"time"
 
 	sp "gno.land/p/barkeep/spendpolicy"
@@ -32,6 +33,8 @@ const (
 	maxPending = 20 // orders waiting for the owner, per tab; bounds Freeze, CloseTab and the tab page (measured in docs/GAS.md)
 	maxSwapOut = 8  // tokens a tab may buy
 	maxSlipBps = 1000
+	maxHops    = 3   // pools per route, Gnoswap's own limit
+	maxHoldSec = 30 * 86400
 	swapWindow = 300 // seconds a swap order stays valid at the router
 )
 
@@ -49,8 +52,9 @@ type Hold struct {
 	Status   string // pending, paid, rejected, cancelled, refused:<reason>
 	Kind     string // "" = payment, "swap"
 	OutToken string // swap: token to buy
-	Fee      int    // swap: pool fee tier
+	Fee      int    // swap: pool fee tier of a one-pool swap (0 for a route)
 	MinOut   int64  // swap: least the owner must receive
+	Route    string // swap: the Gnoswap route, in:out:fee, or up to 3 pools joined by *POOL*
 }
 
 type Entry struct {
@@ -316,6 +320,23 @@ func SetCaps(cur realm, tabID int, perPayment, dailyCap int64) {
 	t.log(t.Owner, "caps", 0, "", "ok", strconv.FormatInt(perPayment, 10)+"/"+strconv.FormatInt(dailyCap, 10))
 }
 
+// SetPayeeHold changes how long a new or changed payee address waits before the agent can pay it without approval
+// (0..30 days). It applies to payees added or changed from now on; an address already waiting keeps its own time, so a
+// shorter hold never releases a pending one early.
+func SetPayeeHold(cur realm, tabID int, secs int64) {
+	t := ownerTab(cur, tabID)
+	if secs < 0 || secs > maxHoldSec {
+		panic("payee hold must be 0..2592000 seconds (30 days)")
+	}
+	next := t.Policy
+	next.PayeeHoldSecs = secs
+	if e := sp.Validate(next); e != "" {
+		panic(e)
+	}
+	t.Policy = next
+	t.log(t.Owner, "payeehold", 0, "", "ok", strconv.FormatInt(secs, 10)+" s for new or changed payees")
+}
+
 // Approve pays a held order. It re-checks the order against the tab as it is now: an approval lifts the soft limits
 // (caps, payee hold) but never a hard one (frozen, expired, unknown payee, not enough balance).
 func Approve(cur realm, tabID, holdID int) string {
@@ -324,7 +345,7 @@ func Approve(cur realm, tabID, holdID int) string {
 	t.unpend(holdID)
 	if h.Kind == "swap" {
 		// The owner lifts soft limits only: the swap list and the quote floor are re-checked against the pool as it is now.
-		if g := t.swapGuard(h.OutToken, h.Fee, h.Amount, h.MinOut); g != "" {
+		if g := t.swapGuard(h.OutToken, h.Route, h.Amount, h.MinOut); g != "" {
 			h.Status = "refused:" + g
 			t.log(t.Owner, "approve", h.Amount, h.To, "deny:"+g, "hold "+strconv.Itoa(h.ID))
 			return "deny:" + g
@@ -337,7 +358,7 @@ func Approve(cur realm, tabID, holdID int) string {
 		return d.String()
 	}
 	if h.Kind == "swap" {
-		spent, got := doSwap(cur, t, h.OutToken, h.Fee, h.Amount, h.MinOut)
+		spent, got := doSwap(cur, t, h.OutToken, h.Route, h.Amount, h.MinOut)
 		h.Status = "paid"
 		t.log(t.Owner, "approve", spent, h.To, "allow", "hold "+strconv.Itoa(h.ID)+": swap, "+gotNote(h.OutToken, got))
 		return "allow"
@@ -500,12 +521,26 @@ func Order(cur realm, tabID int, to address, amount int64, memo, idemKey string)
 // owner. A swap the pool can't fill at minOut reverts and moves nothing. Same answers as Order.
 func SwapOrder(cur realm, tabID int, outToken string, fee int, amountIn, minOut int64, memo, idemKey string) string {
 	t := getTab(tabID)
+	return swapOrder(cur, t, outToken, route(t.Token, outToken, fee), amountIn, minOut, memo, idemKey)
+}
+
+// SwapRouteOrder is SwapOrder through a multi-pool Gnoswap route, e.g. GNS -> wugnot -> tUSD:
+//
+//	gno.land/r/gnoswap/gns.GNS:gno.land/r/gnoland/wugnot.wugnot:3000*POOL*gno.land/r/gnoland/wugnot.wugnot:<tUSD key>:3000
+//
+// At most 3 pools; the route must start at the tab's token and end at outToken, each pool's output feeding the next.
+// Only outToken needs to be on the swap list: the tokens in between never stay with the tab. Same checks and answers.
+func SwapRouteOrder(cur realm, tabID int, outToken, path string, amountIn, minOut int64, memo, idemKey string) string {
+	return swapOrder(cur, getTab(tabID), outToken, path, amountIn, minOut, memo, idemKey)
+}
+
+func swapOrder(cur realm, t *Tab, outToken, path string, amountIn, minOut int64, memo, idemKey string) string {
 	caller := cur.Previous().Address()
 	if t.Agent != caller {
 		panic("only the tab's agent can order")
 	}
-	if len(memo) > maxMemo || len(idemKey) > maxIdemKey {
-		panic("memo or idemKey too long")
+	if len(memo) > maxMemo || len(idemKey) > maxIdemKey || len(path) > 600 {
+		panic("memo, idemKey or route too long")
 	}
 	if idemKey != "" {
 		if prev, seen := t.Idem[idemKey]; seen {
@@ -516,13 +551,13 @@ func SwapOrder(cur realm, tabID int, outToken string, fee int, amountIn, minOut 
 	if note != "" {
 		note += " · "
 	}
-	note += "swap for " + symbol(outToken) + ", min " + strconv.FormatInt(minOut, 10)
+	note += "swap for " + symbol(outToken) + via(path) + ", min " + units(outToken, minOut)
 	if t.Closed {
 		t.CutOff++
 		t.log(caller, "swap", amountIn, routerAddr, "deny:closed", note)
 		return t.remember(idemKey, "deny:closed")
 	}
-	if g := t.swapGuard(outToken, fee, amountIn, minOut); g != "" {
+	if g := t.swapGuard(outToken, path, amountIn, minOut); g != "" {
 		t.CutOff++
 		t.log(caller, "swap", amountIn, routerAddr, "deny:"+g, note)
 		return t.remember(idemKey, "deny:"+g)
@@ -532,7 +567,7 @@ func SwapOrder(cur realm, tabID int, outToken string, fee int, amountIn, minOut 
 	d := sp.Check(t.Policy, t.State, r)
 	switch d.Kind {
 	case sp.Allow:
-		spent, got := doSwap(cur, t, outToken, fee, amountIn, minOut)
+		spent, got := doSwap(cur, t, outToken, path, amountIn, minOut)
 		t.log(caller, "swap", spent, routerAddr, "allow", note+": "+gotNote(outToken, got))
 		return t.remember(idemKey, "allow")
 	case sp.Hold:
@@ -542,7 +577,7 @@ func SwapOrder(cur realm, tabID int, outToken string, fee int, amountIn, minOut 
 			return t.remember(idemKey, "deny:too-many-pending")
 		}
 		h := &Hold{ID: len(t.Holds) + 1, To: routerAddr, Payee: payeeName(t, routerAddr), Amount: amountIn, Memo: memo, Reason: d.Reason,
-			Created: r.Now, Status: "pending", Kind: "swap", OutToken: outToken, Fee: fee, MinOut: minOut}
+			Created: r.Now, Status: "pending", Kind: "swap", OutToken: outToken, Fee: singleFee(path), MinOut: minOut, Route: path}
 		t.Holds = append(t.Holds, h)
 		t.Pending = append(t.Pending, h.ID)
 		t.Held++
@@ -555,7 +590,7 @@ func SwapOrder(cur realm, tabID int, outToken string, fee int, amountIn, minOut 
 }
 
 // swapGuard returns "" or why a swap order is refused before the spending policy is asked.
-func (t *Tab) swapGuard(outToken string, fee int, amountIn, minOut int64) string {
+func (t *Tab) swapGuard(outToken, path string, amountIn, minOut int64) string {
 	if t.Token == "" {
 		return "not-a-token-tab"
 	}
@@ -563,8 +598,8 @@ func (t *Tab) swapGuard(outToken string, fee int, amountIn, minOut int64) string
 	if !ok {
 		return "swap-not-allowed"
 	}
-	if fee != 100 && fee != 500 && fee != 3000 && fee != 10000 {
-		return "bad-fee"
+	if g := checkRoute(t.Token, outToken, path); g != "" {
+		return g
 	}
 	if amountIn <= 0 || amountIn > t.State.Balance {
 		return "insufficient-balance"
@@ -572,7 +607,7 @@ func (t *Tab) swapGuard(outToken string, fee int, amountIn, minOut int64) string
 	if minOut <= 0 {
 		return "no-min-out"
 	}
-	_, q, err := router.DrySwapRoute(t.Token, outToken, strconv.FormatInt(amountIn, 10), "EXACT_IN", route(t.Token, outToken, fee), "100", "1")
+	_, q, err := router.DrySwapRoute(t.Token, outToken, strconv.FormatInt(amountIn, 10), "EXACT_IN", path, "100", "1")
 	if err != nil {
 		return "no-quote"
 	}
@@ -592,13 +627,18 @@ func (t *Tab) swapGuard(outToken string, fee int, amountIn, minOut int64) string
 // doSwap is the only place a swap happens. It approves the router for exactly amountIn, swaps, resets the approval to 0,
 // measures what really left and arrived (balances before and after), records the spend and sends what was bought to the
 // owner. Anything off panics, and a panic reverts the whole order.
-func doSwap(cur realm, t *Tab, outToken string, fee int, amountIn, minOut int64) (int64, int64) {
+func doSwap(cur realm, t *Tab, outToken, path string, amountIn, minOut int64) (int64, int64) {
 	in, out := grc20reg.MustGet(t.Token), grc20reg.MustGet(outToken)
 	me := cur.Address()
 	inBefore, outBefore := in.BalanceOf(me), out.BalanceOf(me)
 	grc20reg.Approve(0, cur, t.Token, routerAddr, amountIn)
-	router.ExactInSingleSwapRoute(cross(cur), t.Token, outToken, strconv.FormatInt(amountIn, 10), route(t.Token, outToken, fee),
-		strconv.FormatInt(minOut, 10), "0", now()+swapWindow, "")
+	if singleFee(path) != 0 {
+		router.ExactInSingleSwapRoute(cross(cur), t.Token, outToken, strconv.FormatInt(amountIn, 10), path,
+			strconv.FormatInt(minOut, 10), "0", now()+swapWindow, "")
+	} else {
+		router.ExactInSwapRoute(cross(cur), t.Token, outToken, strconv.FormatInt(amountIn, 10), path, "100",
+			strconv.FormatInt(minOut, 10), now()+swapWindow, "")
+	}
 	grc20reg.Approve(0, cur, t.Token, routerAddr, 0)
 	spent, got := inBefore-in.BalanceOf(me), out.BalanceOf(me)-outBefore
 	if spent <= 0 || spent > amountIn || spent > t.State.Balance {
@@ -617,6 +657,67 @@ func doSwap(cur realm, t *Tab, outToken string, fee int, amountIn, minOut int64)
 
 func route(in, out string, fee int) string { return in + ":" + out + ":" + strconv.Itoa(fee) }
 
+// hops splits a route into its pools: [in, out, fee] each. nil if it is not a well-formed route.
+func hops(path string) [][]string {
+	segs := strings.Split(path, "*POOL*")
+	if len(segs) > maxHops {
+		return nil
+	}
+	var out [][]string
+	for _, sg := range segs {
+		p := strings.Split(sg, ":")
+		if len(p) != 3 || p[0] == "" || p[1] == "" || p[0] == p[1] {
+			return nil
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// checkRoute returns "" or why a route can't be used by a tab in token `in` buying `out`: it must start at the tab's
+// token, end at outToken, chain each pool's output into the next, and use Gnoswap's fee tiers.
+func checkRoute(in, out, path string) string {
+	h := hops(path)
+	if h == nil {
+		return "bad-route"
+	}
+	for i, p := range h {
+		if p[2] != "100" && p[2] != "500" && p[2] != "3000" && p[2] != "10000" {
+			return "bad-fee"
+		}
+		if (i == 0 && p[0] != in) || (i > 0 && p[0] != h[i-1][1]) {
+			return "bad-route"
+		}
+	}
+	if h[len(h)-1][1] != out {
+		return "bad-route"
+	}
+	return ""
+}
+
+// singleFee is the fee tier of a one-pool route, 0 for a multi-pool one.
+func singleFee(path string) int {
+	h := hops(path)
+	if len(h) != 1 {
+		return 0
+	}
+	f, _ := strconv.Atoi(h[0][2])
+	return f
+}
+
+// via names the tokens a route passes through ("" for one pool): " via wugnot".
+func via(path string) string {
+	h := hops(path)
+	if len(h) < 2 {
+		return ""
+	}
+	s := " via"
+	for _, p := range h[:len(h)-1] {
+		s += " " + symbol(p[1])
+	}
+	return s
+}
+
 // symbol is the part of a registry key after the last dot (gno.land/r/gnoswap/gns.GNS -> GNS).
 func symbol(key string) string {
 	for i := len(key) - 1; i >= 0; i-- {
@@ -628,7 +729,7 @@ func symbol(key string) string {
 }
 
 func gotNote(outToken string, got int64) string {
-	return "got " + strconv.FormatInt(got, 10) + " " + symbol(outToken) + " → owner"
+	return "got " + units(outToken, got) + " → owner"
 }
 
 func (t *Tab) remember(idemKey, answer string) string {

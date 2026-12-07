@@ -1,0 +1,27 @@
+{"id":1,"owner":"g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44","agent":"g1xapey4rdh3gsq4e9rz737h2a0dm8d2km7utqa2","token":"gno.land/r/gnoswap/gns.GNS","symbol":"GNS","decimals":6,
+ "balance":10428515,"spentToday":4500000,"dailyCap":6000000,"perPayment":3000000,"payeeHoldSecs":86400,"expiresAt":0,"frozen":false,"closed":false,
+ "now":1796654419,
+ "payees":[
+  {"name":"gnoswap","addr":"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp","usableAt":1796454419},
+  {"name":"bakery","addr":"g12s2kq82u7kyfh8d564tuxt0gmj08wps6tayd03","usableAt":1796554419},
+  {"name":"coffee","addr":"g1a9t95t7hw0l59a9ctcjmhn3stsm9hpjc27eh8r","usableAt":1796740519}
+ ],
+ "swapOuts":[
+  {"token":"gno.land/r/onbloc/tusd.tUSD","symbol":"tUSD","decimals":6,"maxSlipBps":100},
+  {"token":"gno.land/r/gnoland/wugnot.wugnot","symbol":"wugnot","decimals":0,"maxSlipBps":50}
+ ],
+ "pending":[
+  {"id":1,"kind":"swap","to":"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp","payee":"gnoswap","amount":4000000,"outToken":"gno.land/r/onbloc/tusd.tUSD","route":"gno.land/r/gnoswap/gns:gno.land/r/gnoland/wugnot:3000*POOL*gno.land/r/gnoland/wugnot:gno.land/r/onbloc/tusd:500","minOut":3940000,"reason":"over-per-payment","memo":"rebalance to tUSD","created":1796652019},
+  {"id":2,"kind":"","to":"g12s2kq82u7kyfh8d564tuxt0gmj08wps6tayd03","payee":"bakery","amount":2000000,"outToken":"","route":"","minOut":0,"reason":"over-daily-cap","memo":"flour restock — café ☕","created":1796652919}
+ ],
+ "ledger":[
+  {"seq":9,"time":1796654119,"actor":"g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44","action":"payee","amount":0,"to":"g1a9t95t7hw0l59a9ctcjmhn3stsm9hpjc27eh8r","payee":"coffee","decision":"added","note":"coffee usable from 2026-12-08 14:35 UTC"},
+  {"seq":8,"time":1796653519,"actor":"g1xapey4rdh3gsq4e9rz737h2a0dm8d2km7utqa2","action":"order","amount":500000,"to":"g1gcgf24d6uj6f83qpfj2mvn7mw4nhney7w93y2r","payee":"","decision":"deny:unknown-payee","note":"<img src=x onerror=alert(1)>"},
+  {"seq":7,"time":1796652919,"actor":"g1xapey4rdh3gsq4e9rz737h2a0dm8d2km7utqa2","action":"order","amount":2000000,"to":"g12s2kq82u7kyfh8d564tuxt0gmj08wps6tayd03","payee":"bakery","decision":"hold:over-daily-cap","note":"hold 2: flour restock"},
+  {"seq":6,"time":1796652019,"actor":"g1xapey4rdh3gsq4e9rz737h2a0dm8d2km7utqa2","action":"swap","amount":4000000,"to":"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp","payee":"gnoswap","decision":"hold:over-per-payment","note":"hold 1: rebalance to tUSD"},
+  {"seq":5,"time":1796650819,"actor":"g1xapey4rdh3gsq4e9rz737h2a0dm8d2km7utqa2","action":"order","amount":2500000,"to":"g12s2kq82u7kyfh8d564tuxt0gmj08wps6tayd03","payee":"bakery","decision":"allow","note":"bread order 118"},
+  {"seq":4,"time":1796649019,"actor":"g1xapey4rdh3gsq4e9rz737h2a0dm8d2km7utqa2","action":"swap","amount":2000000,"to":"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp","payee":"gnoswap","decision":"allow","note":"GNS to tUSD via wugnot (2 pools): got 1.981204 tUSD"},
+  {"seq":3,"time":1796560000,"actor":"g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44","action":"allowswap","amount":0,"to":"","payee":"","decision":"ok","note":"gno.land/r/onbloc/tusd.tUSD max 100 bps"},
+  {"seq":2,"time":1796559000,"actor":"g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44","action":"caps","amount":0,"to":"","payee":"","decision":"ok","note":"3000000/6000000"},
+  {"seq":1,"time":1796554419,"actor":"g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44","action":"open","amount":14928515,"to":"g1xapey4rdh3gsq4e9rz737h2a0dm8d2km7utqa2","payee":"","decision":"ok","note":""}
+ ]}
