@@ -180,7 +180,7 @@ GNO=/path/to/gno python3 difftest/run.py --seed 20261205 --n 1000
 
 | Run (seed 20261205) | Result |
 |---|---|
-| Clean realm (v3 code, 6 Dec): 1,000 sequences, 27,094 calls (answers: 1,354 allow, 1,646 hold, 7,488 deny, 6,953 rejected calls such as a stranger's Freeze, 9,653 ok or a new tab id) | **0 mismatches** |
+| Clean realm (v4 code, 7 Dec; v3 code on 6 Dec gave the same counts): 1,000 sequences, 27,094 calls (answers: 1,354 allow, 1,646 hold, 7,488 deny, 6,953 rejected calls such as a stranger's Freeze, 9,653 ok or a new tab id) | **0 mismatches** |
 | Same sequences, 7 planted bugs, one at a time (per-payment cap off by one, a 21st order waits, an approved payment not counted toward the day, Unfreeze revives cancelled holds, refund 1 ugnot short, payee hold ends 1 s early, a closed tab's refusal left off the ledger as in v1/v2) | **7 of 7 caught** |
 
 The first run found one real gap between the docs and the code: an order on a closed tab was answered `deny:closed` but wrote no
