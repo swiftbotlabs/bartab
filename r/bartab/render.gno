@@ -57,7 +57,9 @@ func renderHome() string {
 	b.WriteString("- an expiry, and the session key's own expiry;\n")
 	b.WriteString("- **Freeze**: one call and the agent is cut off, pending orders cancelled.\n\n")
 	b.WriteString("Every decision, refusals included, is written to the tab's ledger below.\n\n")
-	b.WriteString("| Tabs open | Orders served | Orders held | Orders cut off | Paid out |\n|---:|---:|---:|---:|---:|\n")
+	b.WriteString("## Totals across all " + strconv.Itoa(len(tabs)) + " tabs\n\n")
+	b.WriteString("These add up every tab on this realm, closed ones included; each tab's own ledger is on its page.\n\n")
+	b.WriteString("| Tabs open | Orders served, all tabs | Orders held | Orders cut off | Paid out, all tabs |\n|---:|---:|---:|---:|---:|\n")
 	b.WriteString("| " + strconv.Itoa(open) + " | " + strconv.Itoa(served) + " | " + strconv.Itoa(held) + " | " + strconv.Itoa(cut) + " | " + gnot(paid) + " |\n\n")
 	if len(tabs) > 0 {
 		b.WriteString("## Tabs\n\n")

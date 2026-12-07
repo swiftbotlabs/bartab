@@ -2,6 +2,10 @@
 
 All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2026).
 
+## Unreleased (next deploy)
+- The realm's home page labels its summary table "Totals across all N tabs" (closed tabs included), so it no longer reads as
+  one tab's numbers next to that tab's own ledger. Render only; no rule or state change. Not on onyx yet (bartabv3 keeps the old label).
+
 ## 2026-12-07 (v5 text, no realm change)
 - `mcp/bartab_mcp.py` (bartab-mcp): an MCP server, stdio, standard library only, with three tools bound to one tab (order,
   tab status, ledger). Offline tests `mcp/test_bartab_mcp.py`; end-to-end test against gnodev `mcp/e2e_gnodev.py`
