@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check a live Bar Tab token tab from the public RPC, with nothing installed (Python 3.9+ standard library, read only, no keys).
 
-  python3 scripts/check_live.py                       # bartabv4 tab on onyx-1 (defaults below)
-  python3 scripts/check_live.py --tab 1 --pkg gno.land/r/<ns>/bartabv4 --remote https://rpc.onyx.testnets.gno.land:443
+  python3 scripts/check_live.py                       # bartabv4 tab 2 on onyx-1 (defaults below)
+  python3 scripts/check_live.py --tab 2 --pkg gno.land/r/<ns>/bartabv4 --remote https://rpc.onyx.testnets.gno.land:443
 
 It prints what the chain says, then the checks; exit 0 only if every check holds:
   1. the tab is a token tab and its swap list is on the page;
@@ -35,7 +35,7 @@ def ints(s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pkg", default="gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4")
-    ap.add_argument("--tab", default="1")
+    ap.add_argument("--tab", default="2")
     ap.add_argument("--remote", default="https://rpc.onyx.testnets.gno.land:443")
     a = ap.parse_args()
     page = abci(a.remote, "vm/qrender", f"{a.pkg}:tab/{a.tab}")

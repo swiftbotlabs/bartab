@@ -32,19 +32,24 @@ replaced is refused.
 
 1. **See it decide, live** (no install): the realm on onyx-1, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 .
    The front page shows the newest tab's last decisions: swapped, paid, held for the owner, refused.
-2. **A real AI agent trading through a tab**: tab 1, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/1 , a wugnot tab on which Claude
-   (through bartab-mcp) bought GNS on Gnoswap, had a bigger buy held for the owner and had two buys refused.
+2. **A real AI agent trading through a tab**: tab 2, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/2 , a wugnot tab on which Claude
+   (through bartab-mcp) bought GNS on Gnoswap, had a bigger buy held for the owner (who then approved it at the pool's price)
+   and had two buys refused. (Tab 1 was the first attempt: bartab-mcp's gas limit then was below the ~165M gas a Gnoswap swap
+   uses, so its first swap failed before reaching the realm and nothing moved; the owner rejected its hold. Fixed in 1668a56.)
    Check it from the chain with one command, nothing installed: `python3 scripts/check_live.py`.
 3. **The checks behind it**, with gno v1.8.0: `gno test ./p/spendpolicy && gno test ./r/bartab` (unit, property, differential
    and gas tests; CI runs the same on every push).
 4. **Plug in an agent**: `python3 mcp/bartab_mcp.py` is an MCP server with five tools (order, swap, quote, tab status, ledger)
    and no owner powers; setup under [A real AI agent on the tab](#a-real-ai-agent-on-the-tab).
 
+Token amounts on the pages are in the token's smallest unit, as the grc20 registry keeps them: wugnot has 0 decimals, GNS
+has 6, so "got 4172117 GNS" on tab 2 is 4.172117 GNS.
+
 How to read the counters: "Spent today" counts the current UTC day only (the daily cap resets at 00:00 UTC), so a tab whose
 payments were on an earlier day shows 0 here while its ledger still lists them. "Orders held" are waiting for the owner;
 "orders cut off" were refused and moved no coins.
 
-**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 . The front page opens on the newest tab's last decisions; tab 1 is Claude trading through a wugnot tab (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/1) · Demo video: https://youtu.be/H6YeYR-7wHc (v3 film; the v4 film follows)
+**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 . The front page opens on the newest tab's last decisions; tab 2 is Claude trading through a wugnot tab (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/2) · Demo video: https://youtu.be/H6YeYR-7wHc (v3 film; the v4 film follows)
 
 > Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v4** (`bartabv4`, with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv4` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv4`, deployed with `SUFFIX=v4 scripts/deploy.sh`) is the current code. v1 to v3 are archived: see [Archive](#archive).
 
