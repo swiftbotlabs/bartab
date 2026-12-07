@@ -24,7 +24,7 @@ SP, RT = "p/spendpolicy/spendpolicy.gno", "r/bartab/bartab.gno"
 # Planted bugs (id, what breaks, file, original, planted). Each must be caught by the differential run.
 PLANTS = [
     ("B1", "per-payment cap off by one", SP, "if r.Amount > p.PerPayment {", "if r.Amount > p.PerPayment+1 {"),
-    ("B2", "the 20-order queue lets a 21st wait", RT, "if len(t.Pending) >= maxPending {", "if len(t.Pending) > maxPending {"),
+    ("B2", "the 20-order queue lets a 21st wait", RT, "return len(t.Pending) >= maxPending", "return len(t.Pending) > maxPending"),
     ("B3", "an approved payment doesn't count toward the day", RT,
      "\tt.State = sp.Record(t.State, h.Amount, now())\n\th.Status = \"paid\"",
      "\tt.State.Balance -= h.Amount\n\th.Status = \"paid\""),

@@ -65,7 +65,7 @@ class T(unittest.TestCase):
         self.assertEqual(r["result"]["protocolVersion"], "2024-11-05")
         self.assertIsNone(m.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}, b))
         tools = m.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, b)["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["bartab_order", "bartab_tab_status", "bartab_ledger"])
+        self.assertEqual([t["name"] for t in tools], ["bartab_order", "bartab_tab_status", "bartab_ledger", "bartab_quote", "bartab_swap"])
 
     def test_answers(self):
         for out, outcome in [('("allow" string)\nTX HASH: abc', "PAID"), ('("hold:3:over-daily-cap" string)', "HELD"),
@@ -129,6 +129,46 @@ class T(unittest.TestCase):
         m.serve(b, io.BytesIO(b"{bad\n" + b'{"a":"' + b"x" * (1 << 20) + b'"}\n' + b'{"jsonrpc":"2.0","id":7,"method":"ping"}\n'), out)
         codes = [json.loads(x).get("error", {}).get("code") or json.loads(x)["id"] for x in out.getvalue().splitlines()]
         self.assertEqual(codes, [-32700, -32600, 7])
+
+    def test_swap_and_quote(self):
+        tok_page = PAGE.replace("| Balance | 0.96 GNOT |", "| Unit | gno.land/r/gnoland/wugnot.wugnot |\n| Balance | 2500000 wugnot |")
+        tok_page += "\n## Swaps the agent may order\n\n| Buys | x |\n|---|---|\n| gno.land/r/gnoswap/gns.GNS | 100 bps |\n"
+        GNS = "gno.land/r/gnoswap/gns.GNS"
+        # quote: one render (unit check), then the router's DrySwapRoute through vm/qeval
+        outs = iter([tok_page, '("500000" string)\n("2086000" string)\n(undefined)\n'])
+        calls = []
+        def seq(cmd, **kw):
+            calls.append(cmd)
+            return type("P", (), {"returncode": 0, "stdout": next(outs).encode(), "stderr": b""})()
+        b = m.BarTab(m.load_config(CFG), runner=seq)
+        r = call(b, "bartab_quote", {"buy_token": GNS, "fee_tier": 3000, "amount_in": 500000})
+        self.assertFalse(r["isError"])
+        self.assertEqual(r["structuredContent"]["quote_out"], 2086000)
+        self.assertIn("gno.land/r/gnoland/wugnot.wugnot:gno.land/r/gnoswap/gns.GNS:3000", calls[1][4])
+        # status shows the unit and the swap list
+        b, f = bt(tok_page)
+        st = call(b, "bartab_tab_status", {})["structuredContent"]
+        self.assertEqual(st["unit"], "gno.land/r/gnoland/wugnot.wugnot")
+        self.assertEqual(st["swaps_allowed"], [{"buy_token": GNS, "max_slip_bps": 100}])
+        # a GNOT tab can't quote
+        b, f = bt(PAGE)
+        self.assertTrue(call(b, "bartab_quote", {"buy_token": GNS, "fee_tier": 3000, "amount_in": 5})["isError"])
+        # swap: answers parsed like orders; the tx calls SwapOrder with the arguments in order
+        b, f = bt('("allow" string)\nTX HASH: abc\n')
+        r = call(b, "bartab_swap", {"buy_token": GNS, "fee_tier": 3000, "amount_in": 500000, "min_out": 2070000, "memo": "buy", "retry_key": "s1"})
+        self.assertEqual(r["structuredContent"]["outcome"], "PAID")
+        cmd = f.calls[0]
+        self.assertEqual(cmd[cmd.index("-func") + 1], "SwapOrder")
+        self.assertEqual([cmd[i + 1] for i, x in enumerate(cmd) if x == "-args"], ["2", GNS, "3000", "500000", "2070000", "buy", "s1"])
+        b, f = bt('("deny:min-out-below-quote" string)\n')
+        r = call(b, "bartab_swap", {"buy_token": GNS, "fee_tier": 3000, "amount_in": 500000, "min_out": 1, "memo": "", "retry_key": "s2"})
+        self.assertEqual(r["structuredContent"]["outcome"], "REFUSED")
+        # bad inputs never reach gnokey
+        for bad in ({"buy_token": "GNS"}, {"fee_tier": 42}, {"amount_in": 0}, {"min_out": -1}, {"retry_key": "a b"}, {"extra": 1}):
+            b, f = bt('("allow" string)')
+            args = dict({"buy_token": GNS, "fee_tier": 3000, "amount_in": 5, "min_out": 5, "memo": "", "retry_key": "k"}, **bad)
+            self.assertTrue(call(b, "bartab_swap", args)["isError"], bad)
+            self.assertEqual(f.calls, [], bad)
 
     def test_config_checks(self):
         for k, v in [("BARTAB_PKG", "gno.land/p/x/y"), ("BARTAB_TAB", "0"), ("BARTAB_KEY", "a b"),

@@ -2,7 +2,21 @@
 
 All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2026).
 
-## Unreleased (next deploy)
+## Unreleased: v4 (deploys as bartabv4)
+- **Token tabs**: `OpenTokenTab` / `TopUpToken` open and fund a tab with any GRC20 token in `gno.land/r/nt/grc20reg`
+  (wugnot, GNS, ...); payments, refunds and closing move the token through the registry as the realm. Caps are in the
+  token's base units; the pages show the unit.
+- **Swaps on Gnoswap**: `AllowSwap` / `DisallowSwap` (owner) and `SwapOrder` (agent). A swap is checked like a payment to
+  the router (which must be a payee), plus the swap list and a floor under the router's own on-chain quote; the router is
+  approved for the exact amount and reset to 0; balances are measured before and after; the bought tokens go to the owner.
+  A held swap is re-checked when approved. A plain `Order` to the router is refused (`router-is-for-swaps`).
+- Filetests z13 (wugnot tab: pay, swap, retry, refusals, stale approval, close) and z14 (approved swap hold, Freeze, a GNOT
+  tab can't swap, pages); they run swaps through Gnoswap's router proxy with a test-only implementation behind it
+  (`dev/gnoswap-mock/vmock`, never deployed). 7 new mutants (swap rules).
+- bartab-mcp 0.2: `bartab_quote` (the router's own quote, read only) and `bartab_swap`; status shows the unit and the swap list.
+- `scripts/swap_setup.sh` (owner side of a token tab, live) and `scripts/check_live.py` (one command, read only, checks a live
+  token tab from the public RPC).
+- Home page: a "swaps" column; GNOT and token totals listed separately.
 - The realm's home page labels its summary table "Totals across all N tabs" (closed tabs included), so it no longer reads as
   one tab's numbers next to that tab's own ledger. Render only; no rule or state change. Not on onyx yet (bartabv3 keeps the old label).
 - "Spent today" names the UTC day it counts and says the cap resets at 00:00 UTC; the home page explains "held" and

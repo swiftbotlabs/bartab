@@ -3,12 +3,13 @@
 Bar Tab holds other people's coins and takes orders from a key the owner does not fully trust (an AI agent, a bot, a
 session key). These are the rules the realm follows and the tests that pin them.
 
-**In short.** Coins leave only through one function, which creates its banker locally and never keeps it. Every order passes
+**In short.** A tab's funds leave only through `pay()` (a payment) or `doSwap()` (a swap). `pay()` creates its banker locally and never
+keeps it, or moves a token tab's GRC20 through the registry as the realm itself. Every order passes
 `spendpolicy.Check`, where every hard limit (frozen, expired, unknown payee, not enough balance, overflow) comes before any soft
 one (caps, a new payee's hold), and an owner approval lifts only soft ones. Only the tab's agent may order and only its owner may
-manage it. Retries with the same key never pay twice. Refusals are recorded on-chain like payments. 18 unit tests, 4 property tests
-(16,000 random orders), 12 scenario filetests, a differential test of the whole realm and a mutation run (22 of 22 broken rules
-caught) pin these rules.
+manage it. Retries with the same key never pay twice. Refusals are recorded on-chain like payments. A swap is checked as a payment to the router plus its own
+rules (section 8). 18 unit tests, 4 property tests (16,000 random orders), 14 scenario filetests, a differential test of the whole
+realm and a mutation run (31 of 31 broken rules caught) pin these rules.
 
 ## 1. The banker never leaves the paying function
 
@@ -57,20 +58,41 @@ Agents retry. `Order` takes an `idemKey`; the same key on the same tab returns t
 Daily totals use `math/overflow`; an order that would overflow is refused, not wrapped. Caps are validated on every
 change (per-payment cap never above the daily cap, no negative values, unique payee names and addresses, at most 32).
 
+## 8. Swaps (token tabs)
+
+`SwapOrder` lets the agent buy a token on Gnoswap with the tab's token. Before anything moves:
+
+- the token must be on the tab's swap list, set by the owner (`AllowSwap`), with the owner's slippage limit (1 to 1000 bps);
+- the agent's `minOut` may not be lower than the router's own on-chain quote (`DrySwapRoute`, read in the same transaction)
+  minus that limit, so a prompt-injected agent can't sell at a junk price; a `minOut` above the quote is refused too
+  (`quote-below-min-out`) and recorded, instead of reverting at the router;
+- the amount is checked by `spendpolicy.Check` exactly like a payment to the router's address, which must be a payee, so the
+  per-order and daily caps, the new-payee hold, expiry and Freeze all apply. A held swap is re-checked (swap list and quote)
+  when the owner approves it.
+
+`doSwap()` approves the router proxy (`gno.land/r/gnoswap/router`) for exactly `amountIn`, calls it, resets the allowance to 0,
+and measures both balances before and after: if more than `amountIn` left, or less than `minOut` arrived, it panics and the
+whole order reverts. What was bought is sent to the **owner** in the same call; the agent's key never holds it. A plain `Order`
+to the router's address is refused (`router-is-for-swaps`), since a transfer to it would just lose the tokens.
+
+The router is trusted to do what its code says; the balance checks bound what a faulty one could take to the approved amount.
+
 ## Tests
 
 `gno test ./p/spendpolicy` (18 unit tests, every branch and boundary, plus 4 property tests over 4,000 random orders each, plus a
 differential test: 1,000 random spend sequences, 14,192 orders, whose expected decisions and tab state after every step come from a separate
-Python reference written from the documented rules, `scripts/ref_spendpolicy.py`) and `gno test ./r/bartab` (12 filetests: the whole story, who may call what, freeze cancels holds, tabs are
-isolated, at most 20 orders wait for the owner, the front page, a closed tab's refusals on the ledger; plus gas filetests `zg_*`). Worst-case gas for a runaway agent, before and after the
+Python reference written from the documented rules, `scripts/ref_spendpolicy.py`) and `gno test ./r/bartab` (14 filetests: the whole story, who may call what, freeze cancels holds, tabs are
+isolated, at most 20 orders wait for the owner, the front page, a closed tab's refusals on the ledger, a wugnot tab's payments and
+swaps through Gnoswap's router proxy with a test-only implementation behind it, a held swap approved and a stale one refused;
+plus gas filetests `zg_*`). Worst-case gas for a runaway agent, before and after the
 pending cap: [docs/GAS.md](docs/GAS.md).
-`python3 scripts/mutate.py` breaks 22 of these rules one at a time; each one makes a test fail ([docs/MUTATION.md](docs/MUTATION.md)).
+`python3 scripts/mutate.py` breaks 31 of these rules one at a time; each one makes a test fail ([docs/MUTATION.md](docs/MUTATION.md)).
 The realm-level differential test (`difftest/run.py`: 1,000 sequences, 27,094 calls against a separate Python model of the realm,
 0 mismatches) also replays the same sequences against 7 planted bugs and must catch every one. CI runs all of it on every push.
 
 ## The MCP server (bartab-mcp)
 
-`mcp/bartab_mcp.py` gives a model three tools (order, tab status, ledger) bound to one tab. It signs only with the agent key,
+`mcp/bartab_mcp.py` gives a model five tools (order, swap, quote, tab status, ledger) bound to one tab. It signs only with the agent key,
 through gnokey with a password file (it never reads key material), and exposes no owner function, so a prompt-injected model
 can at worst send orders the realm then pays, holds or refuses under the owner's rules. The tab id, realm and key come from
 its environment, never from tool arguments; unknown arguments are refused; addresses, amounts and retry keys are checked and
@@ -79,6 +101,6 @@ the memo is filtered before any gnokey call (arguments go as an argv list, never
 
 ## Not covered
 
-- Only ugnot. GRC20 tokens (through wugnot or grc20 tellers) are a planned extension.
+- Swaps are single-hop exact-in only, through Gnoswap's router; multi-hop routes are not offered.
 - The owner key is trusted. Losing it loses the tab.
 - Testnet only so far.

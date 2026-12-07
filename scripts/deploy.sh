@@ -9,7 +9,7 @@ set -euo pipefail
 REMOTE=${REMOTE:-https://rpc.onyx.testnets.gno.land:443}; CHAINID=${CHAINID:-onyx-1}
 GNO=${GNO:-gno}; GNOKEY=${GNOKEY:-gnokey}
 SRC=$(cd "$(dirname "$0")/.." && pwd); OUT=$(mktemp -d)/bartab
-mkdir -p "$OUT"; cp -r "$SRC/p" "$SRC/r" "$SRC/gnowork.toml" "$OUT/"
+mkdir -p "$OUT"; cp -r "$SRC/p" "$SRC/r" "$SRC/dev" "$SRC/gnowork.toml" "$OUT/"   # dev/: the test-only Gnoswap router mock (never deployed)
 grep -rl 'barkeep' "$OUT" | xargs sed -i "s#gno.land/p/barkeep/#gno.land/p/$NS/#g; s#gno.land/r/barkeep/#gno.land/r/$NS/#g; s#p/barkeep/#p/$NS/#g"
 if grep -rn 'barkeep/' "$OUT" --include=*.gno --include=*.toml; then echo "namespace left behind"; exit 1; fi
 SUFFIX=${SUFFIX:-}

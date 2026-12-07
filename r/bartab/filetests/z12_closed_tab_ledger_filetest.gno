@@ -67,7 +67,7 @@ func main(cur realm) {
 	ledger := page[strings.Index(page, "## Ledger"):]
 	r, c := strings.Index(ledger, "refused: tab closed"), strings.Index(ledger, "**close**")
 	println("newest first:", r >= 0 && r < c)
-	println("cut off:", strings.Contains(bartab.Render(""), "| 0 | 1 | 0 | 1 | 0.4 GNOT |"))
+	println("cut off:", strings.Contains(bartab.Render(""), "| 0 | 1 | 0 | 0 | 1 | 0.4 GNOT |"))
 	println("brewery", bal(brewery), "owner", bal(owner), "realm", bal(realmA))
 }
 

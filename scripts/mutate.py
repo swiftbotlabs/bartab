@@ -34,6 +34,21 @@ MUTANTS = [  # (id, rule, file, original, mutated)
      "\t\tt.log(caller, \"order\", amount, to, \"deny:closed\", memo)\n", "\n"),
     ("M22", "an order on a closed tab counts as cut off", RT, "\t\tt.CutOff++\n\t\tt.log(caller, \"order\", amount, to, \"deny:closed\"",
      "\t\tt.log(caller, \"order\", amount, to, \"deny:closed\""),
+    ("M23", "a swap buys only a token on the tab's swap list", RT, "slip, ok := t.SwapOuts[outToken]\n\tif !ok {",
+     "slip, ok := t.SwapOuts[outToken]\n\tif false && !ok {"),
+    ("M24", "a swap's minimum may not be under the router's quote minus the owner's slippage limit", RT,
+     "if minOut < quote/10000*", "if false && minOut < quote/10000*"),
+    ("M25", "a swap the pool can't fill is refused and recorded, not reverted", RT, "if minOut > quote {", "if false {"),
+    ("M26", "what a swap buys goes to the owner, never the agent", RT,
+     "grc20reg.Transfer(0, cur, outToken, t.Owner, got)", "grc20reg.Transfer(0, cur, outToken, t.Agent, got)"),
+    ("M27", "a swap counts against the balance and the daily cap", RT,
+     "\tt.State = sp.Record(t.State, spent, now())\n", "\n"),
+    ("M28", "a plain order can't pay the router (it would just lose the tokens)", RT, "if to == routerAddr && !t.Closed {", "if false {"),
+    ("M29", "approving a held swap re-checks the swap list and the quote", RT,
+     "if g := t.swapGuard(h.OutToken, h.Fee, h.Amount, h.MinOut); g != \"\" {", "if g := \"\"; g != \"\" {"),
+    ("M30", "only the tab's agent can order a swap", RT, "if t.Agent != caller {", "if false {"),
+    ("M31", "a swap retry with the same key never swaps twice", RT, "if prev, seen := t.Idem[idemKey]; seen {",
+     "if prev, seen := t.Idem[idemKey]; seen && false {"),
 ]
 
 def run_tests(d):

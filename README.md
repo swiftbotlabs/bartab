@@ -4,10 +4,11 @@
 
 **Give your AI agent a tab, not your wallet.**
 
-Bar Tab is a Gno realm that holds the coins and lets an agent's key spend them only within the rules you set. You open a
-tab, name the agent's address and add the payees. The agent orders payments. Before a coin moves, the realm checks
-every order and pays it, holds it for you, or refuses it, and writes the decision to an on-chain ledger you can read in
-gnoweb.
+Bar Tab is a Gno realm that holds the funds and lets an agent's key spend them only within the rules you set. You open a
+tab with GNOT or any GRC20 token in the grc20 registry (wugnot, GNS, ...), name the agent's address and add the payees.
+The agent orders payments, and on a token tab it can also order a swap on Gnoswap. Before anything moves, the realm
+checks every order and pays it, holds it for you, or refuses it, and writes the decision to an on-chain ledger you can
+read in gnoweb.
 
 | Rule | What happens |
 |---|---|
@@ -18,6 +19,10 @@ gnoweb.
 | Expiry | The tab's own expiry, and the session key's expiry when the order is signed with one |
 | Freeze | One call: every later order is refused and pending ones are cancelled |
 | Retries | The same idempotency key never pays twice |
+| Swap list | A swap may buy only a token you allowed for the tab |
+| Price floor | A swap's minimum may not be lower than the Gnoswap router's own on-chain quote minus your slippage limit; a minimum the pool can't fill now is refused and recorded |
+| Proceeds | What a swap buys goes straight to you, never to the agent's key |
+| Router allowance | Each swap approves the router for the exact amount and resets the allowance to 0 |
 
 An approval lifts the soft limits (caps, payee hold) and never the hard ones (frozen, expired, not a payee, not enough
 on the tab). Approving an old hold re-checks it against the tab as it is now, so a hold to an address you have since
@@ -25,22 +30,23 @@ replaced is refused.
 
 ## 60-second judge quickstart
 
-1. **See it decide, live** (no install): the realm on onyx-1, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 .
-   The front page shows the newest tab's last decisions: paid, held for the owner, refused.
-2. **A real AI agent's run**: tab 2, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3:tab/2 .
-   Its ledger lists every decision on the agent's orders, with the reason.
+1. **See it decide, live** (no install): the realm on onyx-1, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 .
+   The front page shows the newest tab's last decisions: swapped, paid, held for the owner, refused.
+2. **A real AI agent trading through a tab**: tab 1, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/1 , a wugnot tab on which Claude
+   (through bartab-mcp) bought GNS on Gnoswap, had a bigger buy held for the owner and had two buys refused.
+   Check it from the chain with one command, nothing installed: `python3 scripts/check_live.py`.
 3. **The checks behind it**, with gno v1.8.0: `gno test ./p/spendpolicy && gno test ./r/bartab` (unit, property, differential
    and gas tests; CI runs the same on every push).
-4. **Plug in an agent**: `python3 mcp/bartab_mcp.py` is an MCP server with three tools (order, tab status, ledger) and no owner
-   powers; setup under [A real AI agent on the tab](#a-real-ai-agent-on-the-tab).
+4. **Plug in an agent**: `python3 mcp/bartab_mcp.py` is an MCP server with five tools (order, swap, quote, tab status, ledger)
+   and no owner powers; setup under [A real AI agent on the tab](#a-real-ai-agent-on-the-tab).
 
 How to read the counters: "Spent today" counts the current UTC day only (the daily cap resets at 00:00 UTC), so a tab whose
 payments were on an earlier day shows 0 here while its ledger still lists them. "Orders held" are waiting for the owner;
 "orders cut off" were refused and moved no coins.
 
-**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 . The front page opens on the newest tab's last decisions, paid, held and refused; tab 2 is a real AI agent's run (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3:tab/2) · Demo video: https://youtu.be/H6YeYR-7wHc
+**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 . The front page opens on the newest tab's last decisions; tab 1 is Claude trading through a wugnot tab (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/1) · Demo video: https://youtu.be/H6YeYR-7wHc (v3 film; the v4 film follows)
 
-> Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v3** (`bartabv3`, with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3`, deployed with `SUFFIX=v3 scripts/deploy.sh`) is the current code. v1 and v2 are archived: see [Archive](#archive).
+> Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v4** (`bartabv4`, with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv4` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv4`, deployed with `SUFFIX=v4 scripts/deploy.sh`) is the current code. v1 to v3 are archived: see [Archive](#archive).
 
 ![Tab 1 on the testnet after the demo run (onyx-1)](docs/tab-1280.png)
 
@@ -72,8 +78,8 @@ page is the whole app: balances, the spend bar, payees with hold times, Approve 
 - `gno.land/r/<ns>/bartab`: the realm. `OpenTab`, `TopUp`, `SetPayee`, `RemovePayee`, `SetCaps`, `Order`, `Approve`,
   `Reject`, `Freeze`, `Unfreeze`, `CloseTab`, `Render`.
 - `gno.land/r/<ns>/pocket`: a second, independent realm that imports `p/spendpolicy`, **live on the testnet** as
-  [`pocketv3`](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3) (its source imports
-  `gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3`; see [Pocket money](#pocket-money-a-second-realm-on-the-same-package)).
+  [`pocketv4`](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv4) (its source imports
+  `gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv4`; ours too: no outside project imports it yet; see [Pocket money](#pocket-money-a-second-realm-on-the-same-package)).
 - `mcp/bartab_mcp.py`: **bartab-mcp**, an MCP server so any MCP agent (Claude Code, Claude Desktop, Cursor ...) can
   spend from a tab (see [Use it from any MCP agent](#use-it-from-any-mcp-agent-bartab-mcp)).
 
@@ -93,11 +99,29 @@ gnokey maketx call ... -func SetPayee -args <tab id> -args brewery -args <g1 add
 gnokey maketx call ... -func Order -args <tab id> -args <payee g1> -args 400000 -args "keg" -args "order-42" <agent key>
 ```
 
+**A token tab that can trade.** The same rules, in a GRC20 token, plus swaps on Gnoswap
+([`scripts/swap_setup.sh`](scripts/swap_setup.sh) does the owner part in one go):
+
+```sh
+# owner: wrap 5 GNOT, approve the realm, open a wugnot tab (1 wugnot per order, 3 a day, 60 s payee hold)
+gnokey maketx call -pkgpath gno.land/r/gnoland/wugnot -func Deposit -send 5000000ugnot ... <owner key>
+gnokey maketx call -pkgpath gno.land/r/gnoland/wugnot -func Approve -args <bartab realm g1> -args 5000000 ... <owner key>
+gnokey maketx call ... -func OpenTokenTab -args gno.land/r/gnoland/wugnot.wugnot -args 5000000 -args <agent g1> \
+  -args 1000000 -args 3000000 -args 60 -args 0 <owner key>
+# owner: the router is a payee (so caps, holds and Freeze cover swaps), and the agent may buy GNS, at most 1% under the quote
+gnokey maketx call ... -func SetPayee -args <tab id> -args gnoswap -args <gno.land/r/gnoswap/router's g1> <owner key>
+gnokey maketx call ... -func AllowSwap -args <tab id> -args gno.land/r/gnoswap/gns.GNS -args 100 <owner key>
+
+# agent: buy GNS with 1 wugnot through the 0.3% pool, at least 4,100,000 units (6 decimals) back; the GNS goes to the owner
+gnokey maketx call ... -func SwapOrder -args <tab id> -args gno.land/r/gnoswap/gns.GNS -args 3000 -args 1000000 \
+  -args 4100000 -args "buy GNS" -args "swap-1" <agent key>
+```
+
 **Open a tab from the browser.** gnoweb pre-fills a function's form from its link, coins included. This link opens the
-`OpenTab` form of the live v3 realm with 1 GNOT per payment, 2.5 GNOT a day, a 1 h payee hold, no expiry and 10 GNOT to
+`OpenTab` form of the live v4 realm with 1 GNOT per payment, 2.5 GNOT a day, a 1 h payee hold, no expiry and 10 GNOT to
 send; type the agent's address (edit any field) and sign the command gnoweb shows:
 
-https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3$help&func=OpenTab&perPayment=1000000&dailyCap=2500000&payeeHoldSecs=3600&expiresUnix=0&.send=10000000ugnot
+https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4$help&func=OpenTab&perPayment=1000000&dailyCap=2500000&payeeHoldSecs=3600&expiresUnix=0&.send=10000000ugnot
 
 Or run the whole story: `scripts/demo.sh` (see the header for its variables). It opens a tab, adds two payees, and walks
 through a held new payee, a paid order, a retry, a refused stranger, an order over the cap, a swapped payee address, two
@@ -112,10 +136,10 @@ re-measured on each push, not just claimed.
 ```sh
 gno test ./p/spendpolicy   # 18 unit tests, 4 property tests (4,000 random orders each),
                            #   package differential test: 1,000 sequences, 14,192 orders vs scripts/ref_spendpolicy.py
-gno test ./r/bartab        # 12 scenario filetests, 1 realm differential chunk (100 sequences, 2,702 calls), 11 gas filetests
+gno test ./r/bartab        # 14 scenario filetests (2 swap through Gnoswap's router proxy), 1 realm differential chunk (100 sequences, 2,702 calls), 11 gas filetests
 gno test ./r/pocket        # 1 filetest: a second realm on the same policy
 python3 difftest/run.py    # realm differential test: 1,000 sequences, 27,094 calls, 7 planted bugs (see below)
-python3 scripts/mutate.py  # mutation run: breaks 22 rules one at a time; every one must make a test fail
+python3 scripts/mutate.py  # mutation run: breaks 31 rules one at a time; every one must make a test fail
 python3 -m unittest mcp/test_bartab_mcp.py   # bartab-mcp offline tests (protocol, input checks)
 ```
 
@@ -123,8 +147,8 @@ The property tests check, for any policy, balance and order: an Allow never pays
 balance, or a non-payee, and never passes a soft limit without approval; an approval never lifts a Deny; `Record` keeps the
 balance and the day's total right; `Check` never panics.
 
-The mutation run ([docs/MUTATION.md](docs/MUTATION.md)) breaks one rule at a time in a scratch copy: **22 of 22 broken rules
-make a test fail**, and CI fails if the committed report differs from what it measures. Its first run found a gap: nothing
+The mutation run ([docs/MUTATION.md](docs/MUTATION.md)) breaks one rule at a time in a scratch copy: **31 of 31 broken
+rules make a test fail** (7 of them swap rules), and CI fails if the committed report differs from what it measures. Its first run found a gap: nothing
 tested that Freeze cancels pending holds (a cancelled hold could be approved after Unfreeze). That test now exists
 (`z8_freeze_cancels_holds`). Security notes: [SECURITY.md](SECURITY.md).
 
@@ -206,7 +230,7 @@ It checks every argument before gnokey runs and rate-limits orders (20 a minute 
 ```sh
 # Claude Code (any MCP client works the same way: a command plus env)
 claude mcp add bartab \
-  -e BARTAB_PKG=gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 -e BARTAB_TAB=<your tab> \
+  -e BARTAB_PKG=gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 -e BARTAB_TAB=<your tab> \
   -e BARTAB_KEY=<agent key name in gnokey> -e BARTAB_PASSWORD_FILE=<file with that key's password> \
   -e BARTAB_REMOTE=https://rpc.onyx.testnets.gno.land:443 -e BARTAB_CHAINID=onyx-1 \
   -- python3 /path/to/bartab/mcp/bartab_mcp.py
@@ -229,23 +253,31 @@ narrower option, an agent that can do nothing but order from its tab.
 
 `r/pocket` is an independent realm that imports `p/spendpolicy`: an owner funds several spenders (bots or people), each with
 its own per-payment and daily limits, paying from the owner's shop list. No queue: an order the policy would hold is answered
-"ask the owner". It shows the policy is reusable as-is, and it is deployed: **live on the testnet at
-https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3**. Its source
-([pocket.gno](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3$source&file=pocket.gno)) imports
-`gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3` (deployed 6 Dec, block 1661305, by `SUFFIX=v3 scripts/deploy.sh`).
-Any realm can do the same: `import sp "gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3"`, keep an `sp.Policy` and an
+"ask the owner". It shows the policy is reusable as-is (it is ours too: no outside project imports spendpolicy yet), and it is deployed: **live on the testnet at
+https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv4**. Its source
+([pocket.gno](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv4$source&file=pocket.gno)) imports
+`gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv4` (deployed by `SUFFIX=v4 scripts/deploy.sh`; v3 is still live at pocketv3).
+Any realm can do the same: `import sp "gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv4"`, keep an `sp.Policy` and an
 `sp.State`, call `sp.Check` before you pay and `sp.Record` after.
 
 ## Limits
 
-ugnot only (GRC20 through wugnot is the next step). The owner key is trusted. Ledger pages show the newest 20 entries.
+The owner key is trusted. Swaps are single-hop, exact-in, through `gno.land/r/gnoswap/router`; the router is trusted to move
+no more than it was approved for (the realm checks the balances before and after and reverts otherwise). A swap the pool
+can't fill at the agent's minimum reverts and moves nothing. Ledger pages show the newest 20 entries.
+
+**Tests and Gnoswap.** `r/bartab` imports Gnoswap's router proxy, which `gno test` downloads from the chain like any other
+import. The filetests put a test-only router implementation behind that proxy (`dev/gnoswap-mock/vmock`, registered through
+Gnoswap's own version manager; never deployed), so the swap path under test is the live one: approve the proxy, call it,
+the proxy pulls the input, the output comes back to the caller.
 
 ## Archive
 
-Superseded, not maintained, kept live only for the record (realms can't be deleted). Use v3.
+Superseded, not maintained, kept live only for the record (realms can't be deleted). Use v4.
 
 | Version | Realm | Deployed | Why superseded |
 |---|---|---|---|
+| v3 | https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 | 6 Dec | GNOT only (no token tabs, no swaps); its pages did not yet name the UTC day of "Spent today" |
 | v2 | https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv2 | 3 Dec | an order on a closed tab is refused but not written to the ledger |
 | v1 | https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab | 26 Nov | the same, and it predates the 20-order cap in [docs/GAS.md](docs/GAS.md) |
 

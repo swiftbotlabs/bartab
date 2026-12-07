@@ -1,7 +1,7 @@
 # Mutation run
 
 `python3 scripts/mutate.py` breaks one rule at a time in a scratch copy and runs `gno test ./p/... ./r/...`.
-A **killed** mutant means a test caught the broken rule. Result: **22 of 22 killed**.
+A **killed** mutant means a test caught the broken rule. Result: **31 of 31 killed**.
 
 | id | rule broken | file | result |
 | --- | --- | --- | --- |
@@ -27,3 +27,12 @@ A **killed** mutant means a test caught the broken rule. Result: **22 of 22 kill
 | M20 | an approval pays only a pending hold (no double approve) | `r/bartab/bartab.gno` | killed |
 | M21 | an order on a closed tab is written to the ledger too | `r/bartab/bartab.gno` | killed |
 | M22 | an order on a closed tab counts as cut off | `r/bartab/bartab.gno` | killed |
+| M23 | a swap buys only a token on the tab's swap list | `r/bartab/bartab.gno` | killed |
+| M24 | a swap's minimum may not be under the router's quote minus the owner's slippage limit | `r/bartab/bartab.gno` | killed |
+| M25 | a swap the pool can't fill is refused and recorded, not reverted | `r/bartab/bartab.gno` | killed |
+| M26 | what a swap buys goes to the owner, never the agent | `r/bartab/bartab.gno` | killed |
+| M27 | a swap counts against the balance and the daily cap | `r/bartab/bartab.gno` | killed |
+| M28 | a plain order can't pay the router (it would just lose the tokens) | `r/bartab/bartab.gno` | killed |
+| M29 | approving a held swap re-checks the swap list and the quote | `r/bartab/bartab.gno` | killed |
+| M30 | only the tab's agent can order a swap | `r/bartab/bartab.gno` | killed |
+| M31 | a swap retry with the same key never swaps twice | `r/bartab/bartab.gno` | killed |
