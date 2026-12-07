@@ -141,7 +141,7 @@ re-measured on each push, not just claimed.
 ```sh
 gno test ./p/spendpolicy   # 18 unit tests, 4 property tests (4,000 random orders each),
                            #   package differential test: 1,000 sequences, 14,192 orders vs scripts/ref_spendpolicy.py
-gno test ./r/bartab        # 14 scenario filetests (2 swap through Gnoswap's router proxy), 1 realm differential chunk (100 sequences, 2,702 calls), 11 gas filetests
+gno test ./r/bartab        # 15 scenario filetests (3 swap through Gnoswap's router proxy), 1 realm differential chunk (100 sequences, 2,702 calls), 11 gas filetests
 gno test ./r/pocket        # 1 filetest: a second realm on the same policy
 python3 difftest/run.py    # realm differential test: 1,000 sequences, 27,094 calls, 7 planted bugs (see below)
 python3 scripts/mutate.py  # mutation run: breaks 31 rules one at a time; every one must make a test fail
@@ -153,7 +153,7 @@ balance, or a non-payee, and never passes a soft limit without approval; an appr
 balance and the day's total right; `Check` never panics.
 
 The mutation run ([docs/MUTATION.md](docs/MUTATION.md)) breaks one rule at a time in a scratch copy: **31 of 31 broken
-rules make a test fail** (7 of them swap rules), and CI fails if the committed report differs from what it measures. Its first run found a gap: nothing
+rules make a test fail** (9 of them swap rules), and CI fails if the committed report differs from what it measures. Its first run found a gap: nothing
 tested that Freeze cancels pending holds (a cancelled hold could be approved after Unfreeze). That test now exists
 (`z8_freeze_cancels_holds`). Security notes: [SECURITY.md](SECURITY.md).
 

@@ -8,7 +8,7 @@ keeps it, or moves a token tab's GRC20 through the registry as the realm itself.
 `spendpolicy.Check`, where every hard limit (frozen, expired, unknown payee, not enough balance, overflow) comes before any soft
 one (caps, a new payee's hold), and an owner approval lifts only soft ones. Only the tab's agent may order and only its owner may
 manage it. Retries with the same key never pay twice. Refusals are recorded on-chain like payments. A swap is checked as a payment to the router plus its own
-rules (section 8). 18 unit tests, 4 property tests (16,000 random orders), 14 scenario filetests, a differential test of the whole
+rules (section 8). 18 unit tests, 4 property tests (16,000 random orders), 15 scenario filetests, a differential test of the whole
 realm and a mutation run (31 of 31 broken rules caught) pin these rules.
 
 ## 1. The banker never leaves the paying function
@@ -81,7 +81,7 @@ The router is trusted to do what its code says; the balance checks bound what a 
 
 `gno test ./p/spendpolicy` (18 unit tests, every branch and boundary, plus 4 property tests over 4,000 random orders each, plus a
 differential test: 1,000 random spend sequences, 14,192 orders, whose expected decisions and tab state after every step come from a separate
-Python reference written from the documented rules, `scripts/ref_spendpolicy.py`) and `gno test ./r/bartab` (14 filetests: the whole story, who may call what, freeze cancels holds, tabs are
+Python reference written from the documented rules, `scripts/ref_spendpolicy.py`) and `gno test ./r/bartab` (15 filetests: the whole story, who may call what, freeze cancels holds, tabs are
 isolated, at most 20 orders wait for the owner, the front page, a closed tab's refusals on the ledger, a wugnot tab's payments and
 swaps through Gnoswap's router proxy with a test-only implementation behind it, a held swap approved and a stale one refused;
 plus gas filetests `zg_*`). Worst-case gas for a runaway agent, before and after the
