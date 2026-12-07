@@ -49,7 +49,7 @@ How to read the counters: "Spent today" counts the current UTC day only (the dai
 payments were on an earlier day shows 0 here while its ledger still lists them. "Orders held" are waiting for the owner;
 "orders cut off" were refused and moved no coins.
 
-**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 . The front page opens on the newest tab's last decisions; tab 2 is Claude trading through a wugnot tab (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/2) · Demo video (v4, Claude trading through tab 2): VIDEO_V8
+**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 . The front page opens on the newest tab's last decisions; tab 2 is Claude trading through a wugnot tab (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/2) · Demo video (v4, Claude trading through tab 2): https://youtu.be/CiaHdsMJaSY
 
 > Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v4** (`bartabv4`, with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv4` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv4`, deployed with `SUFFIX=v4 scripts/deploy.sh`) is the current code. v1 to v3 are archived: see [Archive](#archive).
 
