@@ -15,7 +15,7 @@ call() {  # call <pkgpath> <func> [send] -- args...
   "$GNOKEY" maketx call -pkgpath "$pkg" -func "$fn" "${a[@]}" ${send:+-send "$send"} -gas-fee "$FEE" -gas-wanted "$GAS" \
     -broadcast -chainid "$CHAINID" -remote "$REMOTE" ${PASS_OWNER:+-insecure-password-stdin} "$OWNER" < "${PASS_OWNER:-/dev/tty}"
 }
-q() { "$GNOKEY" query "$1" -data "$2" -remote "$REMOTE" | sed -n 's/^data: //p'; }
+q() { "$GNOKEY" query "$1" -data "$2" -remote "$REMOTE" | sed -n '/^data: /,$p' | sed '1s/^data: //'; }
 home=$(q vm/qrender "$PKG:")
 REALM=$(grep -oE 'approve this realm \(`g1[0-9a-z]{38}`\)' <<<"$home" | grep -oE 'g1[0-9a-z]{38}') || { echo "realm address not on the home page: is $PKG a v4 realm?"; exit 1; }
 ROUTER=$(q vm/qrender "gno.land/r/gnoswap/router:" | grep -oE 'Realm address \| `g1[0-9a-z]{38}`' | grep -oE 'g1[0-9a-z]{38}')

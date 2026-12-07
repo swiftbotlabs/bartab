@@ -70,8 +70,8 @@ def load_config(env):
     if not re.fullmatch(r"\d{1,12}ugnot", c["GAS_FEE"]) or not re.fullmatch(r"\d{1,12}", c["GAS_WANTED"]):
         raise ConfigError("BARTAB_GAS_FEE / BARTAB_GAS_WANTED malformed")
     c["RATE"] = int(env.get("BARTAB_MAX_ORDERS_PER_MIN", "20") or 20)
-    c["SWAP_GAS_FEE"] = env.get("BARTAB_SWAP_GAS_FEE", "120000ugnot")
-    c["SWAP_GAS_WANTED"] = env.get("BARTAB_SWAP_GAS_WANTED", "80000000")
+    c["SWAP_GAS_FEE"] = env.get("BARTAB_SWAP_GAS_FEE", "500000ugnot")
+    c["SWAP_GAS_WANTED"] = env.get("BARTAB_SWAP_GAS_WANTED", "250000000")  # a Gnoswap swap used ~165M gas on onyx-1 (12-07)
     if not re.fullmatch(r"\d{1,12}ugnot", c["SWAP_GAS_FEE"]) or not re.fullmatch(r"\d{1,12}", c["SWAP_GAS_WANTED"]):
         raise ConfigError("BARTAB_SWAP_GAS_FEE / BARTAB_SWAP_GAS_WANTED malformed")
     return c
