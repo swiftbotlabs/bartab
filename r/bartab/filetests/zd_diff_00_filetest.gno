@@ -101,7 +101,7 @@ func digest(focus []int) string {
 			waiting = append(waiting, strings.TrimPrefix(strings.Split(r, " | ")[0], "| "))
 		}
 		out = append(out, "T"+strconv.Itoa(id)+":"+between(page, "# Tab "+strconv.Itoa(id)+": ", "\n")+":b="+strconv.FormatInt(bartab.Balance(id), 10)+
-			":"+between(page, "| Spent today (UTC) | ", " |\n")+":"+between(page, "| Per payment | ", " |\n")+
+			":"+between(page, "resets at 00:00 UTC) | ", " |\n")+":"+between(page, "| Per payment | ", " |\n")+
 			":P["+strings.Join(payees, ";")+"]:W"+between(page, "## Waiting for you (", ")")+"["+strings.Join(waiting, ", ")+"]:L="+bartab.LastDecision(id))
 	}
 	return strings.Join(out, "\n")

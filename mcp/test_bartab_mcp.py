@@ -17,7 +17,7 @@ data: # Tab 2: open
 |---|---|
 | Owner | `g18atwwkq5ncg402trc55drhh0vu7kamvjt5axpa` |
 | Balance | 0.96 GNOT |
-| Spent today (UTC) | 0.04 GNOT of 0.25 GNOT `█░░░░░░░░░` |
+| Spent today (UTC day 2026-12-07, resets at 00:00 UTC) | 0.04 GNOT of 0.25 GNOT `█░░░░░░░░░` |
 | Per payment | up to 0.1 GNOT without approval |
 
 ## Payees

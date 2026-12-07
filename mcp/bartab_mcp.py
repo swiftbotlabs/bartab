@@ -152,13 +152,13 @@ class BarTab:
         page = self.render()
         sec = sections(page)
         head = re.search(r"^# Tab \d+: (.+)$", page, re.M)
-        rows = dict(re.findall(r"^\| ([A-Za-z ()]+) \| (.+) \|$", sec.get("", ""), re.M))
+        rows = dict(re.findall(r"^\| ([A-Za-z0-9 (),:-]+) \| (.+) \|$", sec.get("", ""), re.M))
         payees = re.findall(r"^\| (\S+) \| `(g1[0-9a-z]+)` \| (.+) \|$", sec.get("Payees", ""), re.M)
         waiting = [ln for ln in sec.get("Waiting for you", "").splitlines() if re.match(r"^\| \d+ \|", ln)]
         res = {
             "tab": int(self.c["BARTAB_TAB"]), "realm": self.c["BARTAB_PKG"],
             "status": head.group(1).strip() if head else "unknown",
-            "balance": rows.get("Balance", "?"), "spent_today": strip_bar(rows.get("Spent today (UTC)", "?")),
+            "balance": rows.get("Balance", "?"), "spent_today": strip_bar(next((v for k, v in rows.items() if k.startswith("Spent today")), "?")),
             "per_payment": rows.get("Per payment", "?"), "payee_hold": rows.get("Payee hold", "?"),
             "expires": rows.get("Expires", "?"),
             "payees": [{"name": n, "address": a, "usable": u} for n, a, u in payees],

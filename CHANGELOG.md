@@ -5,6 +5,9 @@ All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2
 ## Unreleased (next deploy)
 - The realm's home page labels its summary table "Totals across all N tabs" (closed tabs included), so it no longer reads as
   one tab's numbers next to that tab's own ledger. Render only; no rule or state change. Not on onyx yet (bartabv3 keeps the old label).
+- "Spent today" names the UTC day it counts and says the cap resets at 00:00 UTC; the home page explains "held" and
+  "cut off". Render only. bartab-mcp reads both the old and the new label (test fixture updated).
+- README: a 60-second judge quickstart at the top; v1 and v2 moved to an Archive table (superseded, kept live for the record).
 
 ## 2026-12-07 (v5 text, no realm change)
 - `mcp/bartab_mcp.py` (bartab-mcp): an MCP server, stdio, standard library only, with three tools bound to one tab (order,

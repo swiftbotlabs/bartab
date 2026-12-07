@@ -58,7 +58,9 @@ func renderHome() string {
 	b.WriteString("- **Freeze**: one call and the agent is cut off, pending orders cancelled.\n\n")
 	b.WriteString("Every decision, refusals included, is written to the tab's ledger below.\n\n")
 	b.WriteString("## Totals across all " + strconv.Itoa(len(tabs)) + " tabs\n\n")
-	b.WriteString("These add up every tab on this realm, closed ones included; each tab's own ledger is on its page.\n\n")
+	b.WriteString("These add up every tab on this realm, closed ones included; each tab's own ledger is on its page. ")
+	b.WriteString("Orders held are waiting for the tab owner's approval (over a cap, or a new payee address still in its hold period); ")
+	b.WriteString("orders cut off were refused for a hard rule (not a payee, frozen, expired, not enough on the tab) and moved no coins.\n\n")
 	b.WriteString("| Tabs open | Orders served, all tabs | Orders held | Orders cut off | Paid out, all tabs |\n|---:|---:|---:|---:|---:|\n")
 	b.WriteString("| " + strconv.Itoa(open) + " | " + strconv.Itoa(served) + " | " + strconv.Itoa(held) + " | " + strconv.Itoa(cut) + " | " + gnot(paid) + " |\n\n")
 	if len(tabs) > 0 {
@@ -86,7 +88,7 @@ func renderTab(t *Tab) string {
 	if t.State.SpentDay == time.Now().Unix()/86400 {
 		spent = t.State.SpentToday
 	}
-	b.WriteString("| Spent today (UTC) | " + gnot(spent) + " of " + gnot(t.Policy.DailyCap) + " " + bar(spent, t.Policy.DailyCap) + " |\n")
+	b.WriteString("| Spent today (UTC day " + utcDay() + ", resets at 00:00 UTC) | " + gnot(spent) + " of " + gnot(t.Policy.DailyCap) + " " + bar(spent, t.Policy.DailyCap) + " |\n")
 	b.WriteString("| Per payment | up to " + gnot(t.Policy.PerPayment) + " without approval |\n")
 	b.WriteString("| Payee hold | " + strconv.FormatInt(t.Policy.PayeeHoldSecs, 10) + " s |\n")
 	exp := "never"
@@ -172,7 +174,7 @@ func renderLive() string {
 	}
 	var b strings.Builder
 	b.WriteString("## Live on this realm now\n\n")
-	b.WriteString("[Tab " + id + "](" + selfURL + ":tab/" + id + "), " + status(t) + ". Spent today " + gnot(spent) + " of " + gnot(t.Policy.DailyCap) + " " + bar(spent, t.Policy.DailyCap) +
+	b.WriteString("[Tab " + id + "](" + selfURL + ":tab/" + id + "), " + status(t) + ". Spent today (UTC day " + utcDay() + ") " + gnot(spent) + " of " + gnot(t.Policy.DailyCap) + " " + bar(spent, t.Policy.DailyCap) +
 		" · " + strconv.Itoa(len(t.Pending)) + " waiting for the owner\n\n")
 	for i := len(t.Ledger) - 1; i >= 0 && i >= len(t.Ledger)-6; i-- {
 		b.WriteString(ledgerLine(t.Ledger[i]) + "\n")
@@ -255,6 +257,9 @@ func bar(v, max int64) string {
 }
 
 func when(t int64) string { return time.Unix(t, 0).UTC().Format("2006-01-02 15:04:05") }
+
+// utcDay is the current UTC day the daily cap counts against; payments on earlier days stay in the ledger only.
+func utcDay() string { return time.Now().UTC().Format("2006-01-02") }
 
 func esc(s string) string {
 	return strings.NewReplacer("|", "\\|", "\n", " ", "[", "\\[", "]", "\\]", "<", "&lt;").Replace(s)

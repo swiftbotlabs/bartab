@@ -23,9 +23,24 @@ An approval lifts the soft limits (caps, payee hold) and never the hard ones (fr
 on the tab). Approving an old hold re-checks it against the tab as it is now, so a hold to an address you have since
 replaced is refused.
 
+## 60-second judge quickstart
+
+1. **See it decide, live** (no install): the realm on onyx-1, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 .
+   The front page shows the newest tab's last decisions: paid, held for the owner, refused.
+2. **A real AI agent's run**: tab 2, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3:tab/2 .
+   Its ledger lists every decision on the agent's orders, with the reason.
+3. **The checks behind it**, with gno v1.8.0: `gno test ./p/spendpolicy && gno test ./r/bartab` (unit, property, differential
+   and gas tests; CI runs the same on every push).
+4. **Plug in an agent**: `python3 mcp/bartab_mcp.py` is an MCP server with three tools (order, tab status, ledger) and no owner
+   powers; setup under [A real AI agent on the tab](#a-real-ai-agent-on-the-tab).
+
+How to read the counters: "Spent today" counts the current UTC day only (the daily cap resets at 00:00 UTC), so a tab whose
+payments were on an earlier day shows 0 here while its ledger still lists them. "Orders held" are waiting for the owner;
+"orders cut off" were refused and moved no coins.
+
 **Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3 . The front page opens on the newest tab's last decisions, paid, held and refused; tab 2 is a real AI agent's run (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv3:tab/2) · Demo video: https://youtu.be/aEBGDdqq-tA
 
-> Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v3** (`bartabv3`, with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3`, deployed with `SUFFIX=v3 scripts/deploy.sh`) is the current code: it also writes an order on a closed tab to the ledger (see Differential test). Older versions stay live for the record and are not maintained: v2 https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv2 (3 Dec; a closed tab's refusals are not on its ledger) and v1 https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab (26 Nov; also predates the 20-order cap in [docs/GAS.md](docs/GAS.md)).
+> Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v3** (`bartabv3`, with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv3` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv3`, deployed with `SUFFIX=v3 scripts/deploy.sh`) is the current code. v1 and v2 are archived: see [Archive](#archive).
 
 ![Tab 1 on the testnet after the demo run (onyx-1)](docs/tab-1280.png)
 
@@ -223,8 +238,16 @@ Any realm can do the same: `import sp "gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxk
 
 ## Limits
 
-ugnot only (GRC20 through wugnot is the next step). The owner key is trusted. Ledger pages show the newest 20 entries. On the older v2 and v1
-realms, an order on a closed tab is refused but not written to the ledger (fixed in v3).
+ugnot only (GRC20 through wugnot is the next step). The owner key is trusted. Ledger pages show the newest 20 entries.
+
+## Archive
+
+Superseded, not maintained, kept live only for the record (realms can't be deleted). Use v3.
+
+| Version | Realm | Deployed | Why superseded |
+|---|---|---|---|
+| v2 | https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv2 | 3 Dec | an order on a closed tab is refused but not written to the ledger |
+| v1 | https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartab | 26 Nov | the same, and it predates the 20-order cap in [docs/GAS.md](docs/GAS.md) |
 
 ## Licence
 
