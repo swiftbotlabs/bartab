@@ -46,10 +46,11 @@ and requires the two answers to match and the tab to be unchanged by the check
 **Called from a second realm:** [`r/counter`](r/counter/counter.gno) is a shop counter that will not start work for an
 agent whose tab would not pay it. An agent calls `counter.Request(tab, "espresso")`; the counter calls `bartab.Check` and
 answers `allow`, `hold:payee-hold`, `hold:over-per-payment`, `deny:not-tab-agent` or `deny:frozen`, and lists every answer
-on its page ([z1](r/counter/filetests/z1_counter_asks_bartab_filetest.gno)). Live on the testnet: COUNTER_LIVE_LINE
+on its page ([z1](r/counter/filetests/z1_counter_asks_bartab_filetest.gno)). Live on the testnet: [`counterv6`](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/counterv6) asks [`bartabv6`](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6) tab 1 (onyx-1, 2026-12-08). Its page lists the five answers it got, in order: `hold:payee-hold` (the shop was added less than 120 s before), `allow` after the hold ran out, `deny:insufficient-balance` for a 4 GNOT feast on a 2.7 GNOT tab, `deny:not-tab-agent` when the owner's key asked, and `deny:frozen` while the owner had paused the tab (txs `BhQ7gS5C…`, `pJIgECqH…`, `EalHnaU7…`, `wZW4hZow…`, `5MM3oQ77…`). A read-only `Check` through qeval needs no key and no gas: `Check(1, agent, shop, 300000)` answers `("allow", "")`, `Check(1, agent, shop, 5000000)` answers `("deny", "insufficient-balance")`.
 
 ## 60-second judge quickstart
 
+0. **Ask before you act** (no install): the shop realm https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/counterv6 calls `bartab.Check` before it takes an agent's order and lists every answer: allow, hold or deny, each with its reason code (see [Check()](#ask-before-you-act-check)).
 1. **See it decide, live** (no install): the realm on onyx-1, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 .
    The front page shows the newest tab's last decisions: swapped, paid, held for the owner, refused.
 2. **A real AI agent trading through a tab**: tab 2, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/2 , a wugnot tab on which Claude
@@ -71,7 +72,7 @@ payments were on an earlier day shows 0 here while its ledger still lists them. 
 
 **Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 . The front page opens on the newest tab's last decisions; tab 2 is Claude trading through a wugnot tab (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/2) · Demo video (v4, Claude trading through tab 2): https://youtu.be/CiaHdsMJaSY
 
-> Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v4** (`bartabv4`, with `p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv4` and `r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv4`, deployed with `SUFFIX=v4 scripts/deploy.sh`) is the current code. v1 to v3 are archived: see [Archive](#archive).
+> Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v6** (`bartabv6`, `counterv6`, `spendpolicyv6`, `pocketv6`, deployed with `SUFFIX=v6 scripts/deploy.sh` on 2026-12-08) is the code in this repo: v5's multi-pool swaps and configurable payee hold, plus `Check()`, `Paused()` and the counter realm. The recorded runs stay where they happened: Claude's trading run on `bartabv4` tab 2, the multi-pool route run on `bartabv5` tab 1, the counter's answers on `bartabv6` tab 1. v1 to v3 are archived: see [Archive](#archive).
 
 ![Tab 1 on the testnet after the demo run (onyx-1)](docs/tab-1280.png)
 
@@ -300,7 +301,7 @@ the proxy pulls the input, the output comes back to the caller.
 
 ## Archive
 
-Superseded, not maintained, kept live only for the record (realms can't be deleted). Use v4.
+Superseded, not maintained, kept live only for the record (realms can't be deleted). Use v6 (v4 and v5 stay live for their recorded runs).
 
 | Version | Realm | Deployed | Why superseded |
 |---|---|---|---|
