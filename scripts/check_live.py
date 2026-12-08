@@ -12,6 +12,7 @@ It prints what the chain says, then the checks; exit 0 only if every check holds
 On v5 (the realm has TabInfo) it reads the tab as JSON and also checks:
   5. a filled multi-pool swap (a route through a middle token, "via ...");
   6. a payee address still in its hold period was held, not paid.
+  --skip route,payee-hold leaves out 5 or 6 for a run that never ordered them (they are printed as SKIP, never as PASS).
 """
 import argparse, base64, json, re, sys, urllib.parse, urllib.request
 
@@ -75,9 +76,11 @@ def check_v5(a, t):
     print(f"held for a payee still on hold: {len(held_payee)}; waiting for the owner now: {len(t['pending'])}")
     checks = [("token tab with a swap list", bool(t["token"]) and len(t["swapOuts"]) > 0),
               ("a filled swap, bought tokens sent to the owner", len(filled) > 0),
-              ("a filled multi-pool swap (a route through a middle token)", len(routed) > 0),
-              ("refusals are on the ledger", len(refused) > 0),
-              ("a payee address in its hold period was held, not paid", len(held_payee) > 0)]
+              ("refusals are on the ledger", len(refused) > 0)]
+    skipped = []
+    for key, name, ok in (("route", "a filled multi-pool swap (a route through a middle token)", len(routed) > 0),
+                          ("payee-hold", "a payee address in its hold period was held, not paid", len(held_payee) > 0)):
+        (skipped.append(name) if key in a.skip else checks.append((name, ok)))
     if realm and router:
         tok_pkg = t["token"].rsplit(".", 1)[0]
         allowance = ints(qeval(a.remote, f'{tok_pkg}.Allowance("{realm.group(1)}", "{router.group(1)}")'))
@@ -89,6 +92,8 @@ def check_v5(a, t):
         checks.append(("realm and router addresses readable", False))
     for name, ok in checks:
         print(("PASS  " if ok else "FAIL  ") + name)
+    for name in skipped:
+        print("SKIP  " + name + " (not part of this run)")
     sys.exit(0 if all(ok for _, ok in checks) else 1)
 
 
@@ -97,7 +102,11 @@ def main():
     ap.add_argument("--pkg", default="gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv5")
     ap.add_argument("--tab", default="1")
     ap.add_argument("--remote", default="https://rpc.onyx.testnets.gno.land:443")
+    ap.add_argument("--skip", default="", help="comma list of v5 checks to leave out: route, payee-hold")
     a = ap.parse_args()
+    a.skip = {x for x in a.skip.split(",") if x}
+    if a.skip - {"route", "payee-hold"}:
+        raise SystemExit("--skip takes route and/or payee-hold")
     if not re.fullmatch(r"\d{1,6}", a.tab) or not re.fullmatch(r"gno\.land/r/[a-z0-9_/]+", a.pkg):
         raise SystemExit("bad --tab or --pkg")
     info = tab_info(a.remote, a.pkg, a.tab)

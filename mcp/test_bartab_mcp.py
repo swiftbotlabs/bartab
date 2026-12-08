@@ -65,7 +65,7 @@ class T(unittest.TestCase):
         self.assertEqual(r["result"]["protocolVersion"], "2024-11-05")
         self.assertIsNone(m.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}, b))
         tools = m.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, b)["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["bartab_order", "bartab_tab_status", "bartab_ledger", "bartab_quote", "bartab_swap"])
+        self.assertEqual([t["name"] for t in tools], ["bartab_order", "bartab_check", "bartab_tab_status", "bartab_ledger", "bartab_quote", "bartab_swap"])
 
     def test_answers(self):
         for out, outcome in [('("allow" string)\nTX HASH: abc', "PAID"), ('("hold:3:over-daily-cap" string)', "HELD"),
@@ -213,6 +213,42 @@ class T(unittest.TestCase):
         finally:
             os.path.lexists(link) and os.remove(link)
 
+
+
+class CheckTool(unittest.TestCase):
+    AGENT = "g1nzm8l2fhvfcd034p3ahq7g02w96nja9v29yp5s"
+
+    def test_check_reads_the_realm_and_sends_nothing(self):
+        b, f = bt('height: 0\ndata: ("hold" string)\n("payee-hold" string)\n', BARTAB_KEY=self.AGENT)
+        r = call(b, "bartab_check", {"to": BREWERY, "amount": 300000})
+        self.assertFalse(r["isError"]); st = r["structuredContent"]
+        self.assertEqual((st["would"], st["reason"], st["answer"]), ("WOULD_HOLD", "payee-hold", "hold:payee-hold"))
+        self.assertEqual(len(f.calls), 1); cmd = f.calls[0]
+        self.assertEqual(cmd[1:3], ["query", "vm/qeval"]); self.assertNotIn("maketx", cmd)
+        self.assertIn(f'gno.land/r/barkeep/bartab.Check(2, "{self.AGENT}", "{BREWERY}", 300000)', cmd)
+
+    def test_check_allow_has_no_reason(self):
+        b, _ = bt('data: ("allow" string)\n("" string)\n', BARTAB_KEY=self.AGENT)
+        st = call(b, "bartab_check", {"to": BREWERY, "amount": 1})["structuredContent"]
+        self.assertEqual((st["would"], st["answer"]), ("WOULD_PAY", "allow"))
+
+    def test_check_agent_from_the_tab_page(self):
+        page = PAGE.replace("| Balance |", "| Agent | `" + self.AGENT + "` |\n| Balance |")
+        b, f = bt(page)  # key name, not an address: the agent comes from the page; the fake answers the page again -> no Check answer
+        r = call(b, "bartab_check", {"to": BREWERY, "amount": 5})
+        self.assertTrue(r["isError"]); self.assertIn("no answer from the realm", r["content"][0]["text"])
+        self.assertIn(self.AGENT, f.calls[1][f.calls[1].index("-data") + 1])
+
+    def test_check_rejects_bad_input_before_any_call(self):
+        b, f = bt("", BARTAB_KEY=self.AGENT)
+        for args in ({"to": "nope", "amount": 1}, {"to": BREWERY, "amount": 0}, {"to": BREWERY, "amount": True},
+                     {"to": BREWERY, "amount": 1, "memo": "x"}, {"to": BREWERY + '", "x', "amount": 1}):
+            self.assertTrue(call(b, "bartab_check", args)["isError"], args)
+        self.assertEqual(f.calls, [])
+
+    def test_check_odd_answer_is_an_error(self):
+        b, _ = bt('data: ("paid" string)\n("" string)\n', BARTAB_KEY=self.AGENT)
+        self.assertTrue(call(b, "bartab_check", {"to": BREWERY, "amount": 1})["isError"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

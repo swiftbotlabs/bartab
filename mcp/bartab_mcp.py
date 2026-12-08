@@ -4,6 +4,8 @@
 Tools (all scoped to the one tab and realm in the config below):
   bartab_order(to, amount_ugnot, memo, retry_key)  ->  sends a real `Order` tx signed with the AGENT key.
                                                        The realm answers paid / held for the owner / refused.
+  bartab_check(to, amount)                         ->  read only: asks the realm's public Check() what it WOULD answer
+                                                       (pay / hold / refuse, with the reason) before anything is sent.
   bartab_tab_status()                              ->  balance, spent today, caps, payees, orders waiting for the owner
   bartab_ledger(limit)                             ->  the tab's on-chain ledger, newest first (refusals included)
   bartab_quote(buy_token, fee_tier, amount_in[, via_token, via_fee_tier])
@@ -30,7 +32,7 @@ Config (environment):
 """
 import json, os, re, stat, subprocess, sys, time
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_LINE = 1 << 20  # 1 MiB per JSON-RPC message
 
@@ -99,6 +101,24 @@ TOOLS = [
                 "retry_key": {"type": "string", "maxLength": 64, "description": "idempotency key; same key = same payment"},
             },
             "required": ["to", "amount_ugnot", "memo", "retry_key"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "bartab_check",
+        "description": (
+            "Ask the Bar Tab, without sending anything, what it WOULD do if you ordered a payment of `amount` (in the tab's "
+            "base units) to `to` right now: WOULD_PAY, WOULD_HOLD (the owner would have to approve) or WOULD_REFUSE, with "
+            "the same reason code the ledger uses. Read only, free (no transaction, no gas). Use it before bartab_order when "
+            "you are not sure a payment is allowed."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "description": "payee g1 address"},
+                "amount": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807,
+                           "description": "in the tab's base units (ugnot, or the token's smallest unit)"},
+            },
+            "required": ["to", "amount"],
             "additionalProperties": False,
         },
     },
@@ -227,6 +247,32 @@ class BarTab:
         sec = sections(self.render())
         lines = [strip_links(ln[2:]) for ln in sec.get("Ledger", "").splitlines() if ln.startswith("- ")]
         return {"tab": int(self.c["BARTAB_TAB"]), "newest_first": lines[:limit]}
+
+    def agent_address(self):
+        """The tab's agent address: BARTAB_KEY when it is an address, else the Agent row of the tab page."""
+        if ADDR_RE.fullmatch(self.c["BARTAB_KEY"]):
+            return self.c["BARTAB_KEY"]
+        m = re.search(r"^\| Agent \| `(g1[0-9a-z]{38})` \|$", self.render(), re.M)
+        if not m:
+            raise ToolError("could not read the tab's agent address from its page")
+        return m.group(1)
+
+    def check(self, to, amount):
+        if not isinstance(to, str) or not ADDR_RE.fullmatch(to):
+            raise ToolError("'to' must be a g1 address (bech32, 40 characters)")
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1 or amount > 2 ** 63 - 1:
+            raise ToolError("'amount' must be a positive integer")
+        agent = self.agent_address()
+        expr = f'{self.c["BARTAB_PKG"]}.Check({int(self.c["BARTAB_TAB"])}, "{agent}", "{to}", {amount})'
+        rc, out = self._gnokey(["query", "vm/qeval", "-data", expr, "-remote", self.c["BARTAB_REMOTE"]], timeout=30)
+        vals = re.findall(r'\("([a-z0-9-]*)" string\)', out)
+        if rc != 0 or len(vals) != 2 or vals[0] not in ("allow", "hold", "deny"):
+            raise ToolError("no answer from the realm's Check: " + last_line(out))
+        kind, reason = vals
+        res = {"answer": kind + (":" + reason if reason else ""), "would": {"allow": "WOULD_PAY", "hold": "WOULD_HOLD",
+               "deny": "WOULD_REFUSE"}[kind], "reason": reason, "to": to, "amount": amount,
+               "note": "Nothing was sent: this only asked the tab. The answer can change (payee holds run out, the daily cap resets)."}
+        return res
 
     # ---- the one write
     def order(self, to, amount, memo, key):
@@ -414,6 +460,11 @@ def handle(msg, bt):
                 if extra:
                     raise ToolError("unknown arguments: " + ", ".join(sorted(extra)))
                 res = bt.order(a.get("to"), a.get("amount_ugnot"), a.get("memo", ""), a.get("retry_key", ""))
+            elif name == "bartab_check":
+                extra = set(a) - {"to", "amount"}
+                if extra:
+                    raise ToolError("unknown arguments: " + ", ".join(sorted(extra)))
+                res = bt.check(a.get("to"), a.get("amount"))
             elif name == "bartab_tab_status":
                 res = bt.status()
             elif name == "bartab_ledger":
