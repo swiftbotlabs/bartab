@@ -2,6 +2,15 @@
 
 All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2026).
 
+## v6 (deploys as bartabv6)
+- **Public `Check(tab, agent, payee, amount)`**: any wallet, bot or realm can ask what an order would get (allow / hold /
+  deny + the ledger's reason code) without moving anything; same rules and order as `Order`, never panics. `Paused(tab)`
+  reads the owner's pause switch (`Freeze`).
+- **`r/counter`**: a second realm that calls `bartab.Check` before it takes an agent's order (a shop that will not start work
+  for an agent whose tab would not pay it).
+- Tests: z19 (Check agrees with Order on 14 orders and changes nothing), counter z1 (cross-realm calls: payee hold, allow,
+  over-per-payment, not-tab-agent, frozen).
+
 ## v5 (deploys as bartabv5)
 - **Multi-pool swaps**: `SwapRouteOrder` buys through up to 3 Gnoswap pools (e.g. GNS -> wugnot -> tUSD) with the router's
   `ExactInSwapRoute`. The route must start at the tab's token, chain each pool into the next and end at a token on the swap

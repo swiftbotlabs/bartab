@@ -28,6 +28,26 @@ An approval lifts the soft limits (caps, payee hold) and never the hard ones (fr
 on the tab). Approving an old hold re-checks it against the tab as it is now, so a hold to an address you have since
 replaced is refused.
 
+## Ask before you act: `Check()`
+
+Any wallet, bot or realm can ask a tab, without moving anything, what it would answer to a payment:
+
+```go
+kind, reason := bartab.Check(tabID, agent, payee, amount) // "allow" | "hold" | "deny", plus a reason code
+```
+
+It runs the same rules in the same order as `Order` and returns the same reason codes the ledger uses (`payee-hold`,
+`over-per-payment`, `over-daily-cap`, `unknown-payee`, `insufficient-balance`, `frozen`, `closed`, ...) plus two only a
+check can see: `no-such-tab` and `not-tab-agent`. `Freeze` / `Unfreeze` is the owner's pause switch (`Paused(tabID)` reads it):
+while a tab is paused every order and every check answers `deny:frozen`. A filetest asks `Check` before each of 14 orders
+and requires the two answers to match and the tab to be unchanged by the check
+([z19](r/bartab/filetests/z19_check_matches_order_filetest.gno)).
+
+**Called from a second realm:** [`r/counter`](r/counter/counter.gno) is a shop counter that will not start work for an
+agent whose tab would not pay it. An agent calls `counter.Request(tab, "espresso")`; the counter calls `bartab.Check` and
+answers `allow`, `hold:payee-hold`, `hold:over-per-payment`, `deny:not-tab-agent` or `deny:frozen`, and lists every answer
+on its page ([z1](r/counter/filetests/z1_counter_asks_bartab_filetest.gno)). Live on the testnet: COUNTER_LIVE_LINE
+
 ## 60-second judge quickstart
 
 1. **See it decide, live** (no install): the realm on onyx-1, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 .
@@ -81,7 +101,9 @@ page is the whole app: balances, the spend bar, payees with hold times, Approve 
 - `gno.land/p/<ns>/spendpolicy`: pure package, no state. `Check(policy, state, request) -> Allow | Hold | Deny` with a
   reason, `Record`, `Validate`. Any realm can import it to put limits on its own spending.
 - `gno.land/r/<ns>/bartab`: the realm. `OpenTab`, `TopUp`, `SetPayee`, `RemovePayee`, `SetCaps`, `Order`, `Approve`,
-  `Reject`, `Freeze`, `Unfreeze`, `CloseTab`, `Render`.
+  `Reject`, `Freeze`, `Unfreeze`, `CloseTab`, `Render`, and the read-only `Check(tab, agent, payee, amount)` and `Paused(tab)`
+  that any wallet, bot or realm can call.
+- `gno.land/r/<ns>/counter`: a shop realm that calls `bartab.Check` before it takes an agent's order (see [Ask before you act](#ask-before-you-act-check)).
 - `gno.land/r/<ns>/pocket`: a second, independent realm that imports `p/spendpolicy`, **live on the testnet** as
   [`pocketv4`](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/pocketv4) (its source imports
   `gno.land/p/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/spendpolicyv4`; ours too: no outside project imports it yet; see [Pocket money](#pocket-money-a-second-realm-on-the-same-package)).

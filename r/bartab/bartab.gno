@@ -739,6 +739,44 @@ func (t *Tab) remember(idemKey, answer string) string {
 	return answer
 }
 
+// ---------- the public check
+
+// Check answers, without paying, holding or writing anything, what Order would answer right now if `agent` asked tab
+// tabID to pay `amount` to `payee`. Any wallet, bot or realm can call it, so a shop, an escrow or another agent framework
+// can ask before it acts. kind is "allow", "hold" or "deny"; reason is a short code ("" for allow), the same codes the
+// ledger uses: frozen (the owner's pause switch: Freeze/Unfreeze), closed, policy-expired, bad-amount, unknown-payee,
+// insufficient-balance, overflow, payee-hold, over-per-payment, over-daily-cap, too-many-pending, router-is-for-swaps,
+// plus two only a check can see: no-such-tab and not-tab-agent. A session key's own expiry is not known here, so an
+// order signed by an expired session key can still be refused when it is placed. Check never panics.
+func Check(tabID int, agent, payee address, amount int64) (kind, reason string) {
+	if tabID < 1 || tabID > len(tabs) {
+		return "deny", "no-such-tab"
+	}
+	t := tabs[tabID-1]
+	if agent != t.Agent {
+		return "deny", "not-tab-agent"
+	}
+	if payee == routerAddr && !t.Closed {
+		return "deny", "router-is-for-swaps"
+	}
+	if t.Closed {
+		return "deny", "closed"
+	}
+	d := sp.Check(t.Policy, t.State, sp.Request{To: payee, Amount: amount, Now: now()})
+	if d.Kind == sp.Hold && queueFull(t) {
+		return "deny", "too-many-pending"
+	}
+	return d.Kind.String(), d.Reason
+}
+
+// Paused reports whether the tab's owner has paused it (Freeze): every order and every check answers deny:frozen.
+func Paused(tabID int) bool {
+	if tabID < 1 || tabID > len(tabs) {
+		return false
+	}
+	return tabs[tabID-1].State.Frozen
+}
+
 // ---------- reads
 
 // TabCount returns the number of tabs opened.
