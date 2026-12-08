@@ -2,6 +2,17 @@
 
 All dates UTC. Built for the Gnome Tavern hackathon (submissions opened 23 Nov 2026).
 
+## v6 tools (2026-12-08; the realm is unchanged, still bartabv6)
+- bartab-mcp 0.4: **`bartab_check(to, amount)`**, read only, asks the realm's `Check` before an order. Live: on `bartabv6`
+  tab 2 Claude asked before paying a supplier whose address was still in its 24 h hold, got `hold:payee-hold` and sent nothing.
+- `scripts/ask_check.py`: anyone can ask a live tab's `Check` from the public RPC, no keys, nothing installed.
+- `scripts/check_live.py --skip route,payee-hold` for runs without those steps (printed as SKIP, never PASS);
+  `scripts/swap_setup.sh` reads v5+ `TabInfo` and takes `ALSO=<second token>`.
+- Mutation run: 42 of 42 (4 new mutants on `Check`/`Paused`). Two survived at first (Check about the router, Check with a
+  full queue); z19 now covers both.
+- README: test counts brought up to date (19 scenario filetests, 4 of them swaps), link to green CI runs; v6 tab 2 is the main
+  live link; demo film v11 (2:48) of that run.
+
 ## v6 (deploys as bartabv6)
 - **Public `Check(tab, agent, payee, amount)`**: any wallet, bot or realm can ask what an order would get (allow / hold /
   deny + the ledger's reason code) without moving anything; same rules and order as `Order`, never panics. `Paused(tab)`

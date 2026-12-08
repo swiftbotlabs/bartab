@@ -16,6 +16,7 @@ var (
 	brewery = testutils.TestAddress("brewery")
 	thief   = testutils.TestAddress("thief")
 	realmA  = chain.PackageAddress("gno.land/r/barkeep/bartab")
+	router  = chain.PackageAddress("gno.land/r/gnoswap/router")
 	t0      = int64(1_764_158_400) // 2025-11-26 12:00 UTC
 )
 
@@ -94,6 +95,15 @@ func main(cur realm) {
 	bartab.Unfreeze(cross(cur), id)
 	println("paused", bartab.Paused(id))
 	same(cur, id, brewery, 10, "unfrozen")
+	same(cur, id, router, 10, "router")
+
+	// fill the owner's queue: 20 orders over the per-payment cap wait for the owner; the next one is refused
+	for i := 0; i < 20; i++ {
+		testing.SetRealm(testing.NewUserRealm(agent))
+		bartab.Order(cross(cur), id, brewery, 1_500_000, "big", "")
+	}
+	same(cur, id, brewery, 1_500_000, "queue-full")
+	same(cur, id, brewery, 10, "small-still-ok")
 
 	testing.SetRealm(testing.NewUserRealm(owner))
 	bartab.CloseTab(cross(cur), id)
@@ -115,4 +125,7 @@ func main(cur realm) {
 // frozen check=deny:frozen order=deny:frozen
 // paused false
 // unfrozen check=allow order=allow
+// router check=deny:router-is-for-swaps order=deny:router-is-for-swaps
+// queue-full check=deny:too-many-pending order=deny:too-many-pending
+// small-still-ok check=allow order=allow
 // closed check=deny:closed order=deny:closed

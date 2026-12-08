@@ -56,6 +56,11 @@ MUTANTS = [  # (id, rule, file, original, mutated)
     ("M36", "a multi-pool route runs through the router's multi-pool swap", RT, "if singleFee(path) != 0 {", "if true {"),
     ("M37", "the payee hold is at most 30 days", RT, "if secs < 0 || secs > maxHoldSec {", "if secs < 0 {"),
     ("M38", "TabInfo escapes quotes in strings from the chain", "r/bartab/render.gno", "case c == '\"' || c == '\\\\':", "case false:"),
+    ("M39", "Check answers deny:not-tab-agent to anyone but the tab's agent", RT, "if agent != t.Agent {", "if false {"),
+    ("M40", "Check never tells an agent it may pay the router", RT, "if payee == routerAddr && !t.Closed {", "if false {"),
+    ("M41", "Check answers deny:too-many-pending when the hold queue is full", RT,
+     "if d.Kind == sp.Hold && queueFull(t) {", "if false {"),
+    ("M42", "Paused reads the owner's Freeze switch", RT, "return tabs[tabID-1].State.Frozen", "return false"),
 ]
 
 def run_tests(d):
@@ -71,7 +76,10 @@ def main():
         if run_tests(clean) != "pass":
             sys.exit("the unmutated code fails its tests: fix that first")
         rows = []
+        only = [m for m in os.environ.get("MUTANTS_ONLY", "").split(",") if m]  # spot check: run these, write no report
         for mid, rule, f, a, b in MUTANTS:
+            if only and mid not in only:
+                continue
             d = os.path.join(base, mid); shutil.copytree(clean, d)
             src = open(os.path.join(d, f)).read()
             if src.count(a) != 1:
@@ -82,6 +90,9 @@ def main():
             print(mid, rows[-1][3], rule, flush=True)
             shutil.rmtree(d)
     killed = sum(1 for r in rows if r[3] == "killed")
+    if os.environ.get("MUTANTS_ONLY"):
+        print(f"spot check: {killed} of {len(rows)} killed (docs/MUTATION.md not written)")
+        sys.exit(0 if killed == len(rows) else 1)
     with open(os.path.join(ROOT, "docs", "MUTATION.md"), "w") as out:
         out.write(f"# Mutation run\n\n`python3 scripts/mutate.py` breaks one rule at a time in a scratch copy and runs `gno test ./p/... ./r/...`.\n"
                   f"A **killed** mutant means a test caught the broken rule. Result: **{killed} of {len(rows)} killed**.\n\n"

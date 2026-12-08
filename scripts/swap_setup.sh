@@ -30,7 +30,7 @@ call "$PKG" SetPayee "" -- "$TAB" gnoswap "$ROUTER"
 call "$PKG" AllowSwap "" -- "$TAB" "$BUY" "$SLIP"
 [ -z "$ALSO" ] || call "$PKG" AllowSwap "" -- "$TAB" "$ALSO" "$SLIP"
 info=$(q vm/qeval "$PKG.TabInfo($TAB)" 2>/dev/null || true)
-if grep -q '"token"' <<<"$info"; then  # v5+: TabInfo JSON
+if grep -qF '\"token\"' <<<"$info"; then  # v5+: TabInfo JSON (qeval escapes its quotes)
   for want in "\\\"token\\\":\\\"$WUG\\\"" "\\\"balance\\\":$AMOUNT" "$BUY" ${ALSO:+"$ALSO"} "\\\"name\\\":\\\"gnoswap\\\""; do
     grep -qF -- "$want" <<<"$info" || { echo "TabInfo is missing $want"; exit 1; }
   done

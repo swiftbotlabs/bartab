@@ -1,7 +1,7 @@
 # Mutation run
 
 `python3 scripts/mutate.py` breaks one rule at a time in a scratch copy and runs `gno test ./p/... ./r/...`.
-A **killed** mutant means a test caught the broken rule. Result: **38 of 38 killed**.
+A **killed** mutant means a test caught the broken rule. Result: **42 of 42 killed**.
 
 | id | rule broken | file | result |
 | --- | --- | --- | --- |
@@ -43,3 +43,7 @@ A **killed** mutant means a test caught the broken rule. Result: **38 of 38 kill
 | M36 | a multi-pool route runs through the router's multi-pool swap | `r/bartab/bartab.gno` | killed |
 | M37 | the payee hold is at most 30 days | `r/bartab/bartab.gno` | killed |
 | M38 | TabInfo escapes quotes in strings from the chain | `r/bartab/render.gno` | killed |
+| M39 | Check answers deny:not-tab-agent to anyone but the tab's agent | `r/bartab/bartab.gno` | killed |
+| M40 | Check never tells an agent it may pay the router | `r/bartab/bartab.gno` | killed |
+| M41 | Check answers deny:too-many-pending when the hold queue is full | `r/bartab/bartab.gno` | killed |
+| M42 | Paused reads the owner's Freeze switch | `r/bartab/bartab.gno` | killed |

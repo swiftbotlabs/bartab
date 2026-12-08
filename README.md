@@ -1,6 +1,6 @@
 # Bar Tab
 
-[![ci](https://github.com/swiftbotlabs/bartab/actions/workflows/ci.yml/badge.svg)](https://github.com/swiftbotlabs/bartab/actions/workflows/ci.yml)
+[![ci](https://github.com/swiftbotlabs/bartab/actions/workflows/ci.yml/badge.svg)](https://github.com/swiftbotlabs/bartab/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess)
 
 **Give your AI agent a tab, not your wallet.**
 
@@ -48,31 +48,54 @@ agent whose tab would not pay it. An agent calls `counter.Request(tab, "espresso
 answers `allow`, `hold:payee-hold`, `hold:over-per-payment`, `deny:not-tab-agent` or `deny:frozen`, and lists every answer
 on its page ([z1](r/counter/filetests/z1_counter_asks_bartab_filetest.gno)). Live on the testnet: [`counterv6`](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/counterv6) asks [`bartabv6`](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6) tab 1 (onyx-1, 2026-12-08). Its page lists the five answers it got, in order: `hold:payee-hold` (the shop was added less than 120 s before), `allow` after the hold ran out, `deny:insufficient-balance` for a 4 GNOT feast on a 2.7 GNOT tab, `deny:not-tab-agent` when the owner's key asked, and `deny:frozen` while the owner had paused the tab (txs `BhQ7gS5C…`, `pJIgECqH…`, `EalHnaU7…`, `wZW4hZow…`, `5MM3oQ77…`). A read-only `Check` through qeval needs no key and no gas: `Check(1, agent, shop, 300000)` answers `("allow", "")`, `Check(1, agent, shop, 5000000)` answers `("deny", "insufficient-balance")`.
 
+**Ask it yourself**, with nothing installed and no key: `python3 scripts/ask_check.py <payee g1> <amount> --tab <n>` sends one
+read-only query to the public RPC and prints the realm's answer (`allow`, `hold:payee-hold`, `deny:unknown-payee` ...).
+An agent can ask too: bartab-mcp's `bartab_check` tool is the same call, and on the v6 run below Claude asked before paying
+an invoice and did not send it. Any realm can call it with one import:
+
+```go
+import "gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6"
+
+func takeOrder(tab int, agent address, price int64) {
+	if kind, reason := bartabv6.Check(tab, agent, myAddress, price); kind != "allow" {
+		panic("the agent's tab would not pay: " + kind + ":" + reason)
+	}
+	// ... the agent then calls bartabv6.Order, and the counter delivers
+}
+```
+
+The counter is ours: no outside project calls `Check` yet.
+
 ## 60-second judge quickstart
 
 0. **Ask before you act** (no install): the shop realm https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/counterv6 calls `bartab.Check` before it takes an agent's order and lists every answer: allow, hold or deny, each with its reason code (see [Check()](#ask-before-you-act-check)).
-1. **See it decide, live** (no install): the realm on onyx-1, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 .
-   The front page shows the newest tab's last decisions: swapped, paid, held for the owner, refused.
-2. **A real AI agent trading through a tab**: tab 2, https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/2 , a wugnot tab on which Claude
-   (through bartab-mcp) bought GNS on Gnoswap, had a bigger buy held for the owner (who then approved it at the pool's price)
-   and had two buys refused. (Tab 1 was the first attempt: bartab-mcp's gas limit then was below the ~165M gas a Gnoswap swap
-   uses, so its first swap failed before reaching the realm and nothing moved; the owner rejected its hold. Fixed in 1668a56.)
-   Check it from the chain with one command, nothing installed: `python3 scripts/check_live.py`.
+1. **A real AI agent trading through a tab, on the current code** (no install): tab 2 of `bartabv6`,
+   https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6:tab/2 . On 2026-12-08 Claude Code, through bartab-mcp, ran six errands on this wugnot tab (5 wugnot,
+   1.5 per order, 3 a day): it bought 4.068392 GNS and paid a tUSD bill (0.965404 tUSD); a 1.5 wugnot GNS buy was **held**
+   over the daily cap and the owner approved it at the pool's price (6.100876 GNS); a "market maker's" min_out of 1 and an
+   ASTRO buy (not on the swap list) were **refused**; and before paying a supplier invoice it asked `Check`, which answered
+   `hold:payee-hold` (the owner had just added that address, and new addresses wait 24 h), so it **sent nothing**. Everything bought went to the owner.
+   Check it from the chain with one command, nothing installed:
+   `python3 scripts/check_live.py --pkg gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6 --tab 2 --skip route,payee-hold`.
+2. **Earlier recorded runs** stay where they happened: Claude's first trading run on [`bartabv4` tab 2](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/2)
+   (that page shows base units) and the multi-pool route run with a held payee on [`bartabv5` tab 1](https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv5:tab/1).
 3. **The checks behind it**, with gno v1.8.0: `gno test ./p/spendpolicy && gno test ./r/bartab` (unit, property, differential
    and gas tests; CI runs the same on every push).
-4. **Plug in an agent**: `python3 mcp/bartab_mcp.py` is an MCP server with five tools (order, swap, quote, tab status, ledger)
+4. **Plug in an agent**: `python3 mcp/bartab_mcp.py` is an MCP server with six tools (check, order, swap, quote, tab status, ledger)
    and no owner powers; setup under [A real AI agent on the tab](#a-real-ai-agent-on-the-tab).
 
-Token amounts on the pages are in the token's smallest unit, as the grc20 registry keeps them: wugnot has 0 decimals, GNS
-has 6, so "got 4172117 GNS" on tab 2 is 4.172117 GNS.
+Token amounts: from v5 on the pages show them with the token's decimals ("got 4.172117 GNS"; wugnot shows as GNOT, 6
+decimals). The v4 pages show the registry's base units, so "got 4172117 GNS" on `bartabv4` tab 2 is 4.172117 GNS.
 
 How to read the counters: "Spent today" counts the current UTC day only (the daily cap resets at 00:00 UTC), so a tab whose
 payments were on an earlier day shows 0 here while its ledger still lists them. "Orders held" are waiting for the owner;
 "orders cut off" were refused and moved no coins.
 
-**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 . The front page opens on the newest tab's last decisions; tab 2 is Claude trading through a wugnot tab (https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4:tab/2) · Demo video (v4, Claude trading through tab 2): https://youtu.be/CiaHdsMJaSY
+**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6:tab/2 (Claude's v6 run) and the counter https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/counterv6 · Demo video (2:48, this v6 run): VIDEO_V11_URL
 
-> Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v6** (`bartabv6`, `counterv6`, `spendpolicyv6`, `pocketv6`, deployed with `SUFFIX=v6 scripts/deploy.sh` on 2026-12-08) is the code in this repo: v5's multi-pool swaps and configurable payee hold, plus `Check()`, `Paused()` and the counter realm. The recorded runs stay where they happened: Claude's trading run on `bartabv4` tab 2, the multi-pool route run on `bartabv5` tab 1, the counter's answers on `bartabv6` tab 1. v1 to v3 are archived: see [Archive](#archive).
+> Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v6** (`bartabv6`, `counterv6`, `spendpolicyv6`, `pocketv6`, deployed with `SUFFIX=v6 scripts/deploy.sh` on 2026-12-08) is the code in this repo: v5's multi-pool swaps and configurable payee hold, plus `Check()`, `Paused()` and the counter realm. The recorded runs stay where they happened: Claude's first trading run on `bartabv4` tab 2, the multi-pool route run on `bartabv5` tab 1, the counter's answers on `bartabv6` tab 1, and Claude's v6 run (with `Check` before a payment) on `bartabv6` tab 2. v1 to v3 are archived: see [Archive](#archive).
+
+![Tab 2 of bartabv6 after Claude's v6 run: paid, held then approved, refused, all in GNS / tUSD / GNOT with decimals (onyx-1, 2026-12-08)](docs/tab2-v6-1280.png)
 
 ![Tab 1 on the testnet after the demo run (onyx-1)](docs/tab-1280.png)
 
@@ -146,10 +169,10 @@ gnokey maketx call ... -func SwapOrder -args <tab id> -args gno.land/r/gnoswap/g
 ```
 
 **Open a tab from the browser.** gnoweb pre-fills a function's form from its link, coins included. This link opens the
-`OpenTab` form of the live v4 realm with 1 GNOT per payment, 2.5 GNOT a day, a 1 h payee hold, no expiry and 10 GNOT to
+`OpenTab` form of the live v6 realm with 1 GNOT per payment, 2.5 GNOT a day, a 1 h payee hold, no expiry and 10 GNOT to
 send; type the agent's address (edit any field) and sign the command gnoweb shows:
 
-https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4$help&func=OpenTab&perPayment=1000000&dailyCap=2500000&payeeHoldSecs=3600&expiresUnix=0&.send=10000000ugnot
+https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6$help&func=OpenTab&perPayment=1000000&dailyCap=2500000&payeeHoldSecs=3600&expiresUnix=0&.send=10000000ugnot
 
 Or run the whole story: `scripts/demo.sh` (see the header for its variables). It opens a tab, adds two payees, and walks
 through a held new payee, a paid order, a retry, a refused stranger, an order over the cap, a swapped payee address, two
@@ -157,28 +180,30 @@ approvals and a freeze, then prints the tab page.
 
 ## Tests
 
-Every push runs all of this in CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) with gno built from the tagged
+Every push runs all of this in CI ([.github/workflows/ci.yml](.github/workflows/ci.yml); [green runs on main](https://github.com/swiftbotlabs/bartab/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess)) with gno built from the tagged
 v1.8.0 release source (v1.7.1 too, for the plain tests and a 100-sequence differential run), so the numbers below are
 re-measured on each push, not just claimed.
 
 ```sh
 gno test ./p/spendpolicy   # 18 unit tests, 4 property tests (4,000 random orders each),
                            #   package differential test: 1,000 sequences, 14,192 orders vs scripts/ref_spendpolicy.py
-gno test ./r/bartab        # 15 scenario filetests (3 swap through Gnoswap's router proxy), 1 realm differential chunk (100 sequences, 2,702 calls), 11 gas filetests
-gno test ./r/pocket        # 1 filetest: a second realm on the same policy
+gno test ./r/bartab        # 19 scenario filetests (4 swap through Gnoswap's router proxy), 1 realm differential chunk (100 sequences, 2,702 calls), 11 gas filetests
+gno test ./r/counter       # 1 filetest: a second realm that asks bartab.Check before it takes an order
+gno test ./r/pocket        # 1 filetest: a third realm on the same policy package
 python3 difftest/run.py    # realm differential test: 1,000 sequences, 27,094 calls, 7 planted bugs (see below)
-python3 scripts/mutate.py  # mutation run: breaks 31 rules one at a time; every one must make a test fail
-python3 -m unittest mcp/test_bartab_mcp.py   # bartab-mcp offline tests (protocol, input checks)
+python3 scripts/mutate.py  # mutation run: breaks 42 rules one at a time; every one must make a test fail
+python3 -m unittest mcp/test_bartab_mcp.py   # bartab-mcp offline tests (protocol, input checks, the read-only check tool)
 ```
 
 The property tests check, for any policy, balance and order: an Allow never pays from a frozen or expired tab, more than the
 balance, or a non-payee, and never passes a soft limit without approval; an approval never lifts a Deny; `Record` keeps the
 balance and the day's total right; `Check` never panics.
 
-The mutation run ([docs/MUTATION.md](docs/MUTATION.md)) breaks one rule at a time in a scratch copy: **31 of 31 broken
-rules make a test fail** (9 of them swap rules), and CI fails if the committed report differs from what it measures. Its first run found a gap: nothing
+The mutation run ([docs/MUTATION.md](docs/MUTATION.md)) breaks one rule at a time in a scratch copy: **42 of 42 broken
+rules make a test fail** (14 of them swap and route rules, 4 of them `Check`/`Paused`), and CI fails if the committed report differs from what it measures. Its first run found a gap: nothing
 tested that Freeze cancels pending holds (a cancelled hold could be approved after Unfreeze). That test now exists
-(`z8_freeze_cancels_holds`). Security notes: [SECURITY.md](SECURITY.md).
+(`z8_freeze_cancels_holds`). The v6 run found two more: nothing asked `Check` about paying the router or with the owner's
+queue full (M40, M41 survived); `z19` now asks both. Security notes: [SECURITY.md](SECURITY.md).
 
 ## Differential test
 
@@ -243,13 +268,16 @@ OpenAI-compatible chat model.
 ### Use it from any MCP agent: bartab-mcp
 
 `mcp/bartab_mcp.py` is a small MCP server (stdio, Python 3.9+, standard library only, nothing to install) that gives an
-agent exactly three tools, all bound to one tab:
+agent six tools, all bound to one tab:
 
 | Tool | Does |
 |---|---|
+| `bartab_check(to, amount)` | read only, no tx: asks the realm's `Check()` what it would do; answers `WOULD_PAY`, `WOULD_HOLD` or `WOULD_REFUSE` with the reason |
 | `bartab_order(to, amount_ugnot, memo, retry_key)` | sends a real `Order` tx with the agent key; answers `PAID`, `HELD` (waits for the owner) or `REFUSED`, with the tx hash |
 | `bartab_tab_status()` | status, balance, spent today, caps, payees (and which are on hold), orders waiting for the owner |
 | `bartab_ledger(limit)` | the tab's on-chain ledger, newest first, refusals included |
+| `bartab_quote(buy_token, fee_tier, amount_in[, via_token, via_fee_tier])` | the Gnoswap router's own on-chain quote, read only |
+| `bartab_swap(buy_token, fee_tier, amount_in, min_out, memo, retry_key[, via_token, via_fee_tier])` | on a token tab: a real `SwapOrder` (or `SwapRouteOrder`) tx; what is bought goes to the owner |
 
 It holds only the agent key (through gnokey; it never reads key material) and has no owner tools: no Approve, Freeze or
 SetPayee, so the agent can't talk its way past the limits. The tab, realm and key come from its config, not from the model.
@@ -258,7 +286,7 @@ It checks every argument before gnokey runs and rate-limits orders (20 a minute 
 ```sh
 # Claude Code (any MCP client works the same way: a command plus env)
 claude mcp add bartab \
-  -e BARTAB_PKG=gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv4 -e BARTAB_TAB=<your tab> \
+  -e BARTAB_PKG=gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6 -e BARTAB_TAB=<your tab> \
   -e BARTAB_KEY=<agent key name in gnokey> -e BARTAB_PASSWORD_FILE=<file with that key's password> \
   -e BARTAB_REMOTE=https://rpc.onyx.testnets.gno.land:443 -e BARTAB_CHAINID=onyx-1 \
   -- python3 /path/to/bartab/mcp/bartab_mcp.py
@@ -272,7 +300,7 @@ the brewery came back `PAID`, an over-cap ballad `HELD` (over the per-payment ca
 (`unknown-payee`), the retry with the same key paid nothing (balance 0.96 GNOT), and the ledger showed all three. Bad
 addresses, negative or boolean amounts, odd retry keys, an extra `tab` argument, an owner tool name, broken JSON and a 1 MB
 message were refused before any transaction. The official MCP Python SDK client (`mcp` 2.3.0) initialises it, lists the
-three tools and calls them. Not yet run against the testnet realm.
+tools and calls them. On the testnet it has run Claude's errands on `bartabv4` tab 2, `bartabv5` tab 1 and `bartabv6` tab 2.
 
 Already using [gnomcp](https://mcp.gno.dev/)? Its `gno_call` can call `Order` within a session's budget; bartab-mcp is the
 narrower option, an agent that can do nothing but order from its tab.
