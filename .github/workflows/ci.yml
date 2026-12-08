@@ -1,7 +1,7 @@
 # Bar Tab CI: every push and pull request builds gno from a pinned, tagged release and runs
 #   1. gno test on every package (p/spendpolicy incl. the 1,000-sequence package differential test, r/bartab, r/pocket),
 #   2. the realm differential test (difftest/run.py: 1,000 random call sequences vs the Python model, plus every planted bug),
-#   3. the mutation run (scripts/mutate.py: 38 broken rules, each must make a test fail) and checks that the committed
+#   3. the mutation run (scripts/mutate.py: 42 broken rules, each must make a test fail) and checks that the committed
 #      docs/MUTATION.md matches what CI just measured.
 # Steps 2-3 take ~25 minutes, so they run once, on the newest release (v1.8.0); the older release (v1.7.1, what the
 # onyx-era tooling was first built with) runs step 1 and a 100-sequence differential smoke run.
