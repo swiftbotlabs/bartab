@@ -91,7 +91,7 @@ How to read the counters: "Spent today" counts the current UTC day only (the dai
 payments were on an earlier day shows 0 here while its ledger still lists them. "Orders held" are waiting for the owner;
 "orders cut off" were refused and moved no coins.
 
-**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6:tab/2 (Claude's v6 run) and the counter https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/counterv6 · Demo video (2:48, this v6 run): VIDEO_V11_URL
+**Try it live** on the Gno.land testnet (onyx-1), the current code: https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/bartabv6:tab/2 (Claude's v6 run) and the counter https://onyx.testnets.gno.land/r/g1n8s3sg4yegu8awzxl7e094vhtcxkw6a4lvxq44/counterv6 · Demo video (2:48, this v6 run): https://youtu.be/j-_cYjc7kZc
 
 > Realms on gno.land can't be upgraded in place, so each version lives at its own path. **v6** (`bartabv6`, `counterv6`, `spendpolicyv6`, `pocketv6`, deployed with `SUFFIX=v6 scripts/deploy.sh` on 2026-12-08) is the code in this repo: v5's multi-pool swaps and configurable payee hold, plus `Check()`, `Paused()` and the counter realm. The recorded runs stay where they happened: Claude's first trading run on `bartabv4` tab 2, the multi-pool route run on `bartabv5` tab 1, the counter's answers on `bartabv6` tab 1, and Claude's v6 run (with `Check` before a payment) on `bartabv6` tab 2. v1 to v3 are archived: see [Archive](#archive).
 
